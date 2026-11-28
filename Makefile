@@ -226,6 +226,13 @@ rust-smoke: rust-programs
 sync-dependencies:
 	uv sync
 
+# After a version bump: refresh the main lock and the research lock, which pins the
+# editable mailarchiver version (tests/test_lockfiles.py checks they agree).
+.PHONY: lock
+lock:
+	uv lock
+	uv lock --project research/name-matcher
+
 # Refresh only the alerted packages and their required dependencies in every environment.
 .PHONY: security-lock
 security-lock:

@@ -690,3 +690,13 @@ def test_idle_hook_bounds_the_dispatcher_wait_during_a_slow_processor(tmp_path: 
         result = run(database, plugins, workers=2, idle=idle)  # A worker pool; one worker runs inline.
     assert result.completed == 1
     assert len(calls) >= 4, calls
+
+
+@pytest.mark.parametrize("command", ["rebuild", "reprocess"])
+def test_processor_harness_rebuild_command_and_its_earlier_name(tmp_path: Path, command: str) -> None:
+    """PROCESSING: the harness queues a fresh generation with `rebuild`; `reprocess` remains accepted."""
+    from mailarchiver.processing.__main__ import main as harness  # pylint: disable=import-outside-toplevel
+    archive = tmp_path / "archive"
+    harness(["--archive", str(archive), "init"])
+    harness(["--archive", str(archive), command])
+    assert (archive / "processing.sqlite3").is_file()

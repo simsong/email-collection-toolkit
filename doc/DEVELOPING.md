@@ -52,6 +52,7 @@ Run any CLI command from the checkout with `uv run --locked ect COMMAND`. Set
 | Command | Does |
 | --- | --- |
 | `make gui ARGS='...'` | Run the desktop from the checkout |
+| `make lock` | After a version bump, refresh `uv.lock` and the research `research/name-matcher/uv.lock`, which pins the editable package version (`tests/test_lockfiles.py` checks both) |
 | `make check` | Ruff and Pylint, then ty and Pyright, then Rust, license and website checks, then both test suites |
 | `make check-static`, `make check-tests` | The static half and the test half; CI runs them as parallel jobs |
 | `make check-quick`, `make check-quick-tests`, `make test-quick` | The same without tests marked `slow` (real ClamAV/IMAP/PST runs and whole-import end-to-end, recovery and quit modules, and the Rust corpus import). Ordinary CI pushes run `check-quick-tests`; `[full-ci]` or `[release-ci]` in the commit message, or a manual "Run workflow" with full selected, runs `check-tests` |

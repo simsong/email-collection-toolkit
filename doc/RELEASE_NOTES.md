@@ -6,6 +6,14 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a119 — review fixes
+
+- The processor harness command is `ect processor … rebuild`; `reprocess` is still
+  accepted.
+- The Windows native acceptance probe expects the current **Import Mail…** label.
+- The research environment's lockfile follows the package version again; `make lock`
+  refreshes both lockfiles and a test fails if they drift.
+
 ## 1.0.0a118 — clearer rebuild progress by year
 
 - In the Activity window's **Progress by year** table, the year a rebuild is

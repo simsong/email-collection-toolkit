@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
     commands.add_parser("init")
     commands.add_parser("plugins")
     commands.add_parser("status")
-    commands.add_parser("reprocess")
+    commands.add_parser("rebuild", aliases=["reprocess"])  # "reprocess": earlier name, still accepted.
     add = commands.add_parser("submit")
     add.add_argument("source", type=Path)
     execute = commands.add_parser("run")
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None, *, prog: str | None = None) -> None:
         try:
             if args.command == "submit":
                 print(submit(database, archive, args.source, fingerprint(plugins)))
-            elif args.command == "reprocess":
+            elif args.command in ("rebuild", "reprocess"):
                 reprocess(database, archive, fingerprint(plugins))
             elif args.command == "run":
                 if args.max_jobs is not None and args.max_jobs < 1:

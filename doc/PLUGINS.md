@@ -19,7 +19,7 @@ Within `ect processor`, `plugins` prints manifests; `status` and `run` print typ
 with persistent invocation counts and timings. A failed run exits 1.
 Ctrl-C stops CLI processing, retains unfinished jobs, prints statistics and exits 130.
 Use `ect processor ... run --retry` to retry failed jobs while retaining successful checkpoints.
-Code or manifest edits never trigger rebuilding. Use the harness `rebuild` command explicitly to
+Code or manifest edits never trigger rebuilding. Use the harness `rebuild` command (`reprocess` is accepted too) explicitly to
 supersede unfinished jobs and queue originals in a fresh generation, even when
 the registry is unchanged. Manual identity/tag data and invocation history remain.
 Ordinary resume reuses completed invocations and accepts legacy registry hashes.
@@ -506,7 +506,7 @@ MIME depth (default 40, `plugins.mime.max_depth`), attached-message depth
 (default 20, `plugins.attached-message.max_depth`), and text size limits
 (`max_text_bytes` on each text plugin) leave failed, retryable jobs. The GUI
 offers continuation for these failures; increasing the configured limit and
-resuming rebuildes the retained source. Limits never mark truncated work complete.
+resuming processes the retained source again. Limits never mark truncated work complete.
 
 Persist job phase, message/part identity, plugin kind/version, manifest provenance,
 input digest, attempts, status and diagnostics.
