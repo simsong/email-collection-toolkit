@@ -70,6 +70,8 @@ class ApplicationPreferences(BaseModel):
     imap_connections: ImapConnectionLimit = DEFAULT_IMAP_CONNECTIONS
     # How dragging two or more messages out of a search window packages them.
     multi_message_drag_format: MultiMessageFormat = "mbox"
+    # Application-scope What's New ids the user chose Don't show again for.
+    whats_new_dismissed: list[str] = Field(default_factory=list)
 
 
 class ApplicationPreferencesStore:
@@ -80,7 +82,10 @@ class ApplicationPreferencesStore:
 
     def read(self) -> ApplicationPreferences:
         if not self.path.exists():
-            return ApplicationPreferences()
+            # A new user has nothing to catch up on: every shipped entry starts seen.
+            # The baseline is saved with the first preference write (such as opening an archive).
+            from .whats_new import entry_ids  # pylint: disable=import-outside-toplevel
+            return ApplicationPreferences(whats_new_dismissed=entry_ids("application"))
         return ApplicationPreferences.model_validate_json(read_shared_text(self.path))
 
     def write(self, preferences: ApplicationPreferences) -> None:
@@ -324,9 +329,13 @@ def create_empty_archive(path: Path, *, owner_rules: OwnerRules | None = None) -
         initialize_bag(canonical)
         create_catalog(canonical / "archive.sqlite3").close()
         create_search(canonical / "search.sqlite3").close()
-        if owner_rules is not None:
-            from .archive_config import ArchiveConfig, save_archive_config  # pylint: disable=import-outside-toplevel
-            save_archive_config(canonical, ArchiveConfig(owner=owner_rules))
+        from .archive_config import ArchiveConfig, save_archive_config  # pylint: disable=import-outside-toplevel
+        from .whats_new import entry_ids  # pylint: disable=import-outside-toplevel
+        # Archive-scope What's New notices describe changes to existing archives,
+        # so a new archive starts with all of them seen.
+        seen = entry_ids("archive")
+        if owner_rules is not None or seen:
+            save_archive_config(canonical, ArchiveConfig(owner=owner_rules, seen_notices=seen))
     finally:
         lease.release()
     return ArchiveDocument.open(display)
@@ -504,6 +513,14 @@ class ApplicationController:
             if strict and self.preference_error:
                 self._preferences = previous
                 raise OSError(self.preference_error)
+
+    def dismiss_whats_new(self, ids: list[str]) -> None:
+        """Record Don't show again for application-scope What's New entries."""
+        with self._lock:
+            added = [entry_id for entry_id in ids if entry_id not in self._preferences.whats_new_dismissed]
+            if added:
+                self._preferences.whats_new_dismissed = [*self._preferences.whats_new_dismissed, *added]
+                self._write_preferences()
 
     def configure_drag_format(self, value: MultiMessageFormat, *, strict: bool = False) -> None:
         """Save how dragging several messages packages them (MBOX or ZIP of .eml)."""

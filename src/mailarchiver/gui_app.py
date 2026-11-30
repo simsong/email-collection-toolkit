@@ -126,6 +126,7 @@ from .change_signal import ChangeSignal
 from .desktop_platform import post_window_event
 from .mailbox_tree import FilterSet, FilterSetStore, MailboxSelection, mailbox_tree
 from .writer_lock import ArchiveBusyError, WriterLease
+from .whats_new import WhatsNewEntry, WhatsNewScope, archive_seen, entries_for, mark_archive_seen, pending_entries, whats_new_html
 
 GUI_DIRECTORY = (Path(getattr(sys, "_MEIPASS")) if getattr(sys, "frozen", False) else Path(__file__).parents[2]) / "gui"
 E2E_DRIVER = Path(__file__).parents[2] / "e2e_tests" / "gui_driver.js"
@@ -201,6 +202,19 @@ class ApplicationTask(BaseModel):
     window_id: str | None = None
 
 
+class WhatsNewBanner(BaseModel):
+    """One unseen significant What's New entry for the search-window banner."""
+
+    id: str
+    title: str
+    paragraphs: list[str]
+    scope: WhatsNewScope
+
+    @classmethod
+    def from_entry(cls, entry: WhatsNewEntry) -> WhatsNewBanner:
+        return cls(id=entry.id, title=entry.title, paragraphs=entry.paragraphs(), scope=entry.scope)
+
+
 class GuiStatus(BaseModel):
     archive: str | None
     ready: bool
@@ -216,6 +230,7 @@ class GuiStatus(BaseModel):
     configuration: GuiConfiguration
     notices: list[ApplicationNotice] = Field(default_factory=list)
     archive_status_messages: list[str] = Field(default_factory=list)
+    whats_new: list[WhatsNewBanner] = Field(default_factory=list)
 
 
 class PreviewRequest(BaseModel):
@@ -936,6 +951,7 @@ SEARCH_BRIDGE_METHODS = (
     "copy_source_path", "copy_visible_text", "copy_link", "open_link", "open_attachment",
     "save_message", "save_attachment", "prepare_drag", "start_drag",
     "sources", "set_source_enabled", "save_imap_source", "rescan_imports",
+    "dismiss_whats_new", "show_whats_new",
 )
 
 INGEST_BRIDGE_METHODS = (
@@ -1041,7 +1057,33 @@ class GuiApi:
             notices=self.application.window_notices(self.search_window.window_id if self.search_window else None)
                 if self.application else [],
             archive_status_messages=["Attachment searches use extracted text when available."] if ready else [],
+            whats_new=self._whats_new(ready),
         ).model_dump(mode="json")
+
+    def _whats_new(self, ready: bool) -> list[WhatsNewBanner]:
+        if self.application is None:
+            return []
+        return self.application.pending_whats_new(self._archive() if ready else None)
+
+    def dismiss_whats_new(self, ids: list[str], permanent: bool) -> bool:
+        """Close the banner; Don't show again records application ids in preferences and archive ids in config.yaml."""
+        if self.application is None:
+            return False
+        archive = self._archive() if self.archive is not None and _is_archive(self.archive) else None
+        self.application.hide_whats_new([str(entry_id) for entry_id in ids], archive)
+        if permanent:
+            self.application.dismiss_application_whats_new([str(entry_id) for entry_id in ids])
+            archive_ids = self.application.archive_whats_new_ids([str(entry_id) for entry_id in ids])
+            if archive is not None and archive_ids:
+                with self._config_write("recording What's New"):
+                    mark_archive_seen(archive, archive_ids)
+        return True
+
+    def show_whats_new(self) -> bool:
+        if self.application is None:
+            return False
+        self.application.show_whats_new()
+        return True
 
     def activate(self) -> bool:
         """Route subsequent native actions through this window's current document."""
@@ -1055,11 +1097,11 @@ class GuiApi:
             return []
         return [entry.model_dump(mode="json") for entry in archive_sources(self._archive())]
 
-    def _config_write(self) -> Any:
+    def _config_write(self, action: str = "changing sources") -> Any:
         """Hold the archive writer lease (and the application's writer guard) for a config.yaml edit."""
         document = self.document
         if document is not None and document.ingest_job is not None:
-            raise ValueError("Suspend the import before changing sources.")
+            raise ValueError(f"Suspend the import before {action}.")
         identity = (document.descriptor.identity if document is not None
                     else os.path.normcase(str(self._archive().resolve())))
 
@@ -1925,6 +1967,9 @@ class PyWebViewApplication:
         self._about_lock = RLock()
         self._antivirus_task: Future[None] | None = None
         self._license_window: Any = None
+        self._whats_new_window: Any = None
+        # Banners closed without Don't show again stay hidden for this session only.
+        self._whats_new_hidden: set[tuple[str | None, str]] = set()
         self._processor_graph_window: Any = None
         self._reader_window: Any = None
         self._setup_api: SetupApi | None = None
@@ -2158,6 +2203,66 @@ class PyWebViewApplication:
             def closed(*_args: object) -> None:
                 with self._lock:
                     self._license_window = None
+                self._refresh_menus()
+
+            window.events.closed += closed
+        self._refresh_menus()
+
+    def pending_whats_new(self, archive: Path | None) -> list[WhatsNewBanner]:
+        """Unseen significant entries: application ones everywhere, archive ones for this archive."""
+        version = application_metadata().version
+        entries = pending_entries(version, set(self.controller.preferences.whats_new_dismissed), "application")
+        archive_key: str | None = None
+        if archive is not None:
+            archive_key = os.path.normcase(str(archive.resolve()))
+            try:
+                seen = archive_seen(archive)
+            except ConfigurationError:
+                seen = set()  # The Sources tab and imports report an unreadable config.yaml.
+            entries += pending_entries(version, seen, "archive")
+        with self._lock:
+            hidden = set(self._whats_new_hidden)
+        return [WhatsNewBanner.from_entry(entry) for entry in entries
+                if (None if entry.scope == "application" else archive_key, entry.id) not in hidden]
+
+    def hide_whats_new(self, ids: list[str], archive: Path | None) -> None:
+        archive_key = os.path.normcase(str(archive.resolve())) if archive is not None else None
+        with self._lock:
+            for entry_id in ids:
+                self._whats_new_hidden.add((None, entry_id))
+                if archive_key is not None:
+                    self._whats_new_hidden.add((archive_key, entry_id))
+
+    @staticmethod
+    def archive_whats_new_ids(ids: list[str]) -> list[str]:
+        archive_ids = {entry.id for entry in entries_for(application_metadata().version) if entry.scope == "archive"}
+        return [entry_id for entry_id in ids if entry_id in archive_ids]
+
+    def dismiss_application_whats_new(self, ids: list[str]) -> None:
+        application_ids = {entry.id for entry in entries_for(application_metadata().version)
+                           if entry.scope == "application"}
+        self.controller.dismiss_whats_new([entry_id for entry_id in ids if entry_id in application_ids])
+
+    def show_whats_new(self) -> None:
+        """Help > What's New: every entry for this version, offline; reuse the window until it closes."""
+        with self._lock:
+            if self._whats_new_window is not None:
+                self._whats_new_window.restore()
+                self._whats_new_window.show()
+                return
+            metadata = application_metadata()
+            window = webview.create_window(
+                f"What's New — {APPLICATION_NAME}",
+                html=whats_new_html(metadata.name, metadata.version, entries_for(metadata.version)),
+                width=640, height=600, min_size=(400, 300), text_select=True, menu=self.menu(),
+            )
+            if window is None:
+                raise RuntimeError("pywebview failed to create a What's New window")
+            self._whats_new_window = window
+
+            def closed(*_args: object) -> None:
+                with self._lock:
+                    self._whats_new_window = None
                 self._refresh_menus()
 
             window.events.closed += closed
@@ -3832,8 +3937,10 @@ def application_menu(application: PyWebViewApplication) -> list[Menu]:
     if recent:
         file_items.append(Menu("Open Recent", recent))
     help_items: list[Menu | MenuAction | MenuSeparator] = [
-        MenuAction(title, lambda destination=url: open_external_url(destination))
-        for title, url in HELP_LINKS
+        MenuAction("What's New", application.show_whats_new),
+        MenuSeparator(),
+        *(MenuAction(title, lambda destination=url: open_external_url(destination))
+          for title, url in HELP_LINKS),
     ]
     help_items.append(MenuAction("License", application.show_license))
     # File groups: the archive file itself; what goes in and out of it; whole-archive

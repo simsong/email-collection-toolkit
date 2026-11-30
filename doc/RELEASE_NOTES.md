@@ -6,6 +6,16 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a120 — What's New
+
+- **Help > What's New** lists notable changes in each release, newest first.
+- Important changes appear once as a banner at the top of the search window.
+  **Don't Show Again** dismisses them for good; **Close** hides them until the
+  next launch. New installations and new archives start with nothing to catch up on.
+- Changes that affect an existing archive, such as one that needs **Rebuild
+  Databases…**, can be announced per archive; the archive's `config.yaml` records
+  which ones it has dismissed in `seen_notices`. None exist yet.
+
 ## 1.0.0a119 — review fixes
 
 - The processor harness command is `ect processor … rebuild`; `reprocess` is still

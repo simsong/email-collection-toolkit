@@ -473,7 +473,7 @@ def test_native_menus_route_through_the_application_controller(
     ]
     if sys.platform == "win32":
         assert [item.title for item in menus[2].items if isinstance(item, MenuAction)] == [
-            "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
+            "What's New", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
             "About", "Check for Program Updates", "Check for Anti-Virus Updates", "Preferences…", "Default Lists…"]
         antivirus_action = menus[2].items[-3]
         assert isinstance(antivirus_action, MenuAction)
@@ -521,15 +521,16 @@ def test_help_actions_open_the_requested_destinations(
     # Replace only the OS boundaries to avoid launching browsers/native windows in unit tests.
     monkeypatch.setattr("mailarchiver.gui_app.open_external_url", opened.append)
     monkeypatch.setattr(application, "show_license", lambda: opened.append("embedded-license"))
+    monkeypatch.setattr(application, "show_whats_new", lambda: opened.append("whats-new"))
     monkeypatch.setattr(sys, "platform", platform)
-    actions = application_menu(application)[2].items[:5]
-    assert [action.title for action in actions if isinstance(action, MenuAction)] == [
-        "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
+    actions = [item for item in application_menu(application)[2].items[:7] if isinstance(item, MenuAction)]
+    assert [action.title for action in actions] == [
+        "What's New", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
     ]
     for action in actions:
-        assert isinstance(action, MenuAction)
         action.function()
     assert opened == [
+        "whats-new",
         "https://github.com/simsong/email-collection-toolkit/discussions",
         "https://github.com/simsong/email-collection-toolkit/issues",
         "https://simsong.github.io/email-collection-toolkit/manual/",

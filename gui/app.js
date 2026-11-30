@@ -119,12 +119,16 @@ async function initialize() {
     "message-pane", "message-content", "message-well", "computed-date-banner", "message-selection-summary", "message-file-well", "message-file-name", "message-subject", "message-headers", "part-select", "message-find", "message-find-query", "message-find-status", "message-find-previous", "message-find-next", "message-find-close", "remote-content",
     "copy-message-text", "save-message", "print-message", "body-view", "attachment-section", "attachment-list", "attachment-preview", "provenance-section", "message-locations", "archive-status-banner", "archive-status-messages", "ingest-status-line", "link-dialog", "link-destination", "link-ignore", "link-copy", "link-open", "error",
     "message-info", "metadata-dialog", "metadata-subject", "metadata-sections", "metadata-copy", "metadata-close",
-    "message-context-menu", "context-copy", "context-view-metadata"]) {
+    "message-context-menu", "context-copy", "context-view-metadata",
+    "whats-new-banner", "whats-new-entries", "whats-new-all", "whats-new-dismiss", "whats-new-close"]) {
     elements[id] = byId(id);
   }
   await initializeResultTable();
   initializeMessageSplitter();
   renderSearchHelp();
+  elements["whats-new-dismiss"].addEventListener("click", () => void dismissWhatsNew(true));
+  elements["whats-new-close"].addEventListener("click", () => void dismissWhatsNew(false));
+  elements["whats-new-all"].addEventListener("click", () => void call(() => window.pywebview.api.show_whats_new()));
   elements["search-form"].addEventListener("submit", event => {
     event.preventDefault();
     if (state.suggestionIndex >= 0) acceptSuggestion(state.suggestionIndex);
@@ -491,10 +495,37 @@ function applyStatus(status) {
   elements["result-status"].textContent = status.ready ? "Enter a search." : "Use File → New or Open to begin.";
   elements["archive-status-banner"].hidden = !status.ready;
   renderArchiveStatus(status.ready ? status.archive_status_messages || [] : []);
+  renderWhatsNew(status.whats_new || []);
   for (const notice of status.notices || []) {
     if (notice.severity !== "information") window.mailArchiverNotice(notice);
   }
   if (status.ready) elements.search.focus();
+}
+
+// Unseen significant What's New entries (whats_new.yaml). Close hides them for this
+// session; Don't Show Again records them in preferences or the archive's config.yaml.
+function renderWhatsNew(entries) {
+  state.whatsNewIds = entries.map(entry => entry.id);
+  elements["whats-new-entries"].replaceChildren(...entries.map(entry => {
+    const item = document.createElement("article");
+    item.className = "whats-new-entry";
+    const title = document.createElement("h3");
+    title.textContent = entry.title;
+    item.append(title, ...entry.paragraphs.map(text => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = text;
+      return paragraph;
+    }));
+    return item;
+  }));
+  elements["whats-new-banner"].hidden = entries.length === 0;
+}
+
+async function dismissWhatsNew(permanent) {
+  const ids = state.whatsNewIds || [];
+  elements["whats-new-banner"].hidden = true;
+  state.whatsNewIds = [];
+  if (ids.length) await call(() => window.pywebview.api.dismiss_whats_new(ids, permanent));
 }
 
 function renderArchiveStatus(messages) {

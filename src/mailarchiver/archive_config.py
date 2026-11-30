@@ -58,6 +58,8 @@ class ArchiveConfig(BaseModel):
     plugins: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
     imap_sources: list[ImapAccount] = Field(default_factory=list, exclude_if=lambda value: not value)
     local_sources: list[LocalSource] = Field(default_factory=list, exclude_if=lambda value: not value)
+    # Archive-scope What's New ids this archive has dismissed (see whats_new.yaml).
+    seen_notices: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def unique_imap_ids(self) -> ArchiveConfig:

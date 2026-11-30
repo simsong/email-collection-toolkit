@@ -178,6 +178,13 @@ mark.message-find-current { outline: 2px solid AccentColor; outline-offset: 1px;
 .ingest-status-line.failed::before, .ingest-status-line.disk-full::before, .ingest-status-line.stale::before { content: "●"; margin-right: 7px; color: #c43b35; }
 .ingest-status-line.interrupted::before { content: "●"; margin-right: 7px; color: #d89024; }
 .ingest-status-line.paused::before { content: "−"; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 7px; border-radius: 50%; background: #f4c542; color: #453400; font-weight: bold; }
+.whats-new-banner { flex: none; display: flex; gap: 16px; align-items: flex-start; max-height: 35%; overflow: auto; padding: 10px 16px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, AccentColor 12%, Canvas); }
+.whats-new-banner[hidden] { display: none; }
+.whats-new-text { flex: 1; min-width: 0; }
+.whats-new-banner h2 { margin: 0 0 4px; font-size: 13px; }
+.whats-new-entry h3 { margin: 6px 0 2px; font-size: 13px; }
+.whats-new-entry p { margin: 0 0 4px; max-width: 60em; }
+.whats-new-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .archive-status-banner { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); }
 .archive-status-banner[hidden] { display: none; }
 #archive-status-messages p { margin: 0; padding: 5px 12px; line-height: 20px; overflow-wrap: anywhere; }
@@ -202,7 +209,7 @@ dialog h2 { margin: 0 0 16px; font-size: 18px; }
 .filter-set-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin: 7px 0; }
 .link-destination { max-height: 12em; overflow: auto; overflow-wrap: anywhere; color: var(--muted); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-body.standalone .archive-tools, body.standalone .toolbar, body.standalone .results, body.standalone .mailbox-browser, body.standalone .message-splitter, body.standalone .archive-status-banner { display: none; }
+body.standalone .archive-tools, body.standalone .toolbar, body.standalone .results, body.standalone .mailbox-browser, body.standalone .message-splitter, body.standalone .archive-status-banner, body.standalone .whats-new-banner { display: none; }
 body.standalone .workspace { display: block; height: 100%; }
 body.standalone .message { height: 100%; overflow: auto; }
 

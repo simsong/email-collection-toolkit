@@ -145,7 +145,7 @@ counts, saved selections and search filtering remain unchanged in both volume mo
 
 ## Desktop Help and user manual
 
-macOS and Windows provide a Help menu with Community Forum, Contact Support,
+macOS and Windows provide a Help menu with What's New, Community Forum, Contact Support,
 User Manual, Source Code, and License. Web actions open the project's Discussions,
 Issues, `/manual/` website page, and repository in the system browser. License
 displays the complete embedded project GPL text offline in a selectable window.
@@ -166,6 +166,21 @@ Support use the same destinations as Help. Website and reference documentation
 describe the supported Python desktop and preserve manual identity/tag data.
 Hosted CI runs built manual/link acceptance after installing Zola; a test skipped
 before that prerequisite is available does not satisfy website validation.
+
+## What's New
+
+`src/mailarchiver/whats_new.yaml`, shipped with the application, holds curated
+entries: a unique id, the first version it applies to (`since`), a title, a
+plain-text body, a `significant` flag and a `scope` of `application` (default)
+or `archive`. Help > What's New lists every entry at or below the running
+version, newest first, offline and escaped. Search windows show a non-modal
+banner of significant entries not yet dismissed. **Don't Show Again** records
+application ids in `preferences.json` (`whats_new_dismissed`) and archive ids in
+that archive's `config.yaml` (`seen_notices`, written under the writer lease);
+**Close** hides them for the session. Archive entries show only in windows of an
+archive that has not dismissed them. A first launch and a newly created archive
+record every existing entry of their scope as seen. Routine fixes stay out of the
+file or are not significant.
 
 ## Shared Python Windows desktop
 

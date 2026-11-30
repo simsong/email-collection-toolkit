@@ -851,6 +851,22 @@ and verification tools where configured.
 The supported desktop and ingest engine are Python. Retired Rust GUI architecture,
 search experiments and acceptance evidence are in [RUST_GUI_EXPERIMENTS.md](../RUST_GUI_EXPERIMENTS.md).
 
+## What's New
+
+`whats_new.py` validates `whats_new.yaml` into frozen `WhatsNewEntry` models
+(PEP 440 `since`, unique ids; YAML numbers are rejected, so quote versions that
+would parse as numbers). `GuiStatus.whats_new` carries pending banners:
+application entries filtered by `ApplicationPreferences.whats_new_dismissed`,
+plus archive entries filtered by `ArchiveConfig.seen_notices` when the window has
+an archive. `PyWebViewApplication` keeps session-only Close state keyed by
+(archive identity or none, id). `GuiApi.dismiss_whats_new` records permanent
+archive dismissals through `_config_write`, so it refuses while an import runs.
+`ApplicationPreferencesStore.read` seeds a missing file with every application id,
+saved by the first preference write; `create_empty_archive` seeds archive ids.
+Help > What's New is an offline HTML window built by `whats_new_html`, reused
+until closed. `tests/test_whats_new.py` covers validation, filtering, seeding,
+Close and Don't Show Again.
+
 ## Shared Python Windows desktop
 
 The Windows implementation was developed separately from main and selectively

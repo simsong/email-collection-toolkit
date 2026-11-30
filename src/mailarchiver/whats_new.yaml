@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Simson L. Garfinkel. All Rights Reserved.
+#
+# What's New entries shipped with the application. Help > What's New lists every
+# entry whose since version is at or below the running version, newest first.
+# Search windows show a banner for significant entries the user has not dismissed.
+#
+# Fields:
+#   id           stable, unique, never reused (lowercase letters, digits, hyphens)
+#   since        first application version the entry applies to (PEP 440)
+#   title        one line
+#   body         plain text; blank lines separate paragraphs
+#   significant  true shows the banner; false appears only in Help > What's New
+#   scope        application (default): dismissed once per user, in preferences.json
+#                archive: shown for each archive that has not dismissed it; the
+#                seen marker is the archive's config.yaml seen_notices list.
+#                Use archive scope for changes such as an index format that needs
+#                File > Rebuild Databases…. New archives start with every archive
+#                entry marked seen.
+#
+# Newest entries go first.
+
+- id: whats-new
+  since: 1.0.0a120
+  title: What's New
+  body: |
+    Help > What's New lists notable changes in each release. Important changes
+    also appear once as a banner at the top of the search window; choose
+    Don't show again to dismiss them.
+  significant: false
+
+- id: sources-tab
+  since: 1.0.0a117
+  title: Search and Sources tabs, Rescan Imports
+  body: |
+    The search window now has Search and Sources tabs. Sources lists every
+    directory, file and IMAP account you have imported, each with a checkbox.
+    IMAP accounts have Config… to change the server, port, security, username
+    or password.
+
+    Rescan Imports… imports every checked source again. Files unchanged since
+    their last import are skipped, and mail servers are checked for new messages.
+  significant: true
