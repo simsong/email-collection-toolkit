@@ -19,6 +19,19 @@
 #
 # Newest entries go first.
 
+- id: mailing-lists
+  since: 1.0.0a121
+  title: Join the ect-announce mailing list
+  body: |
+    Release news and notices about changes that need File > Rebuild Databases…
+    now go to the low-traffic ect-announce mailing list. Join it from
+    Help > Join the Announcements List, or send an email to
+    ect-announce+subscribe@googlegroups.com.
+
+    Questions and discussion among users go to ect-discuss. Report bugs in the
+    GitHub issue tracker (Help > Contact Support).
+  significant: true
+
 - id: whats-new
   since: 1.0.0a120
   title: What's New

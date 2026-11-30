@@ -137,6 +137,7 @@ INTERNET_CHECK_URL = "https://www.example.com/"
 QUIT_TIMEOUT_SECONDS = 5.0
 WORK_RESULT_TIMEOUT_SECONDS = 30.0
 HELP_LINKS = (
+    ("Join the Announcements List", "https://groups.google.com/g/ect-announce"),
     ("Community Forum", "https://github.com/simsong/email-collection-toolkit/discussions"),
     ("Contact Support", "https://github.com/simsong/email-collection-toolkit/issues"),
     ("User Manual", "https://simsong.github.io/email-collection-toolkit/manual/"),

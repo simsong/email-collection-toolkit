@@ -211,7 +211,8 @@ def exercise_gui(archive: Path, directory: Path, report: SelfTestReport) -> None
                         raise AssertionError("native menu order is incorrect")
                     help_items = menu.itemWithTitle_("Help").submenu().itemArray()
                     if [item.title() for item in help_items] != [
-                        "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
+                        "Join the Announcements List", "Community Forum", "Contact Support", "User Manual",
+                        "Source Code", "License",
                     ]:
                         raise AssertionError("native Help menu destinations are incorrect")
                     if menu.itemWithTitle_("File").submenu().itemWithTitle_("Open…").keyEquivalent() != "o":

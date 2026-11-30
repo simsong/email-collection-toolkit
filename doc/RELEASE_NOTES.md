@@ -6,6 +6,14 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a121 — mailing lists
+
+- New mailing lists: **ect-announce** (moderated, low-traffic: releases and changes
+  that need a rebuild) and **ect-discuss** (user discussion). Signup links are on the
+  website home page, the Community page and the README.
+- **Help > Join the Announcements List** opens the ect-announce signup page, and a
+  one-time What's New banner points users to it.
+
 ## 1.0.0a120 — What's New
 
 - **Help > What's New** lists notable changes in each release, newest first.

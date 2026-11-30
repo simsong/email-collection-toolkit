@@ -473,7 +473,7 @@ def test_native_menus_route_through_the_application_controller(
     ]
     if sys.platform == "win32":
         assert [item.title for item in menus[2].items if isinstance(item, MenuAction)] == [
-            "What's New", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
+            "What's New", "Join the Announcements List", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
             "About", "Check for Program Updates", "Check for Anti-Virus Updates", "Preferences…", "Default Lists…"]
         antivirus_action = menus[2].items[-3]
         assert isinstance(antivirus_action, MenuAction)
@@ -523,14 +523,15 @@ def test_help_actions_open_the_requested_destinations(
     monkeypatch.setattr(application, "show_license", lambda: opened.append("embedded-license"))
     monkeypatch.setattr(application, "show_whats_new", lambda: opened.append("whats-new"))
     monkeypatch.setattr(sys, "platform", platform)
-    actions = [item for item in application_menu(application)[2].items[:7] if isinstance(item, MenuAction)]
+    actions = [item for item in application_menu(application)[2].items[:8] if isinstance(item, MenuAction)]
     assert [action.title for action in actions] == [
-        "What's New", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
+        "What's New", "Join the Announcements List", "Community Forum", "Contact Support", "User Manual", "Source Code", "License",
     ]
     for action in actions:
         action.function()
     assert opened == [
         "whats-new",
+        "https://groups.google.com/g/ect-announce",
         "https://github.com/simsong/email-collection-toolkit/discussions",
         "https://github.com/simsong/email-collection-toolkit/issues",
         "https://simsong.github.io/email-collection-toolkit/manual/",

@@ -26,6 +26,7 @@ nav a, .site-footer a { text-decoration: none; } nav a:hover, nav a:focus, .site
 .hero .actions { flex-shrink: 0; margin: 0; }
 .hero.release-downloads { display: block; }
 .hero.release-downloads .actions { margin-top: 20px; max-width: 100%; }
+.mailing-lists { margin-top: 22px; padding: 18px 20px; border: 1px solid #d2e2f7; border-radius: 14px; background: #fff; } .mailing-lists h2 { margin: 0 0 10px; font-size: 1.15rem; } .mailing-lists p { margin: 8px 0; } .mailing-lists .button { margin-right: 10px; } .mailing-lists-note { color: #5a7394; font-size: .92rem; overflow-wrap: anywhere; }
 .hero.release-downloads .button { white-space: normal; }
 .eyebrow { margin: 0 0 12px; color: #356bb3; font-size: .75rem; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; }
 h1, h2, h3, p { margin-top: 0; } h1 { max-width: 700px; margin-bottom: 18px; color: #102a59; font-size: clamp(3.2rem, 7.4vw, 6.7rem); line-height: .92; letter-spacing: -.065em; } h2 { color: #102a59; line-height: 1.08; letter-spacing: -.035em; }
