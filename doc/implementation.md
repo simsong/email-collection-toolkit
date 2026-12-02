@@ -91,5 +91,6 @@ the full-flush/fallback and shared-reader publication tests. `durable_sync`
 explicitly excludes Windows before referencing the POSIX-only `fcntl.fcntl`
 function. Archive and standalone integrity publication share the Windows rename
 helper described in [Archive](implementation/ARCHIVE.md#writer-lock).
-Its packet tests verify UTF-16 byte lengths and terminator ownership; the existing
-Windows CI job also exercises the native storage target before packaging.
+Its packet tests verify UTF-16 byte lengths and terminator ownership. The shared
+Windows installer workflow runs this target before payload assembly for candidate,
+manual and tag callers, failing assembly if storage acceptance fails.

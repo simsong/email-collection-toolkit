@@ -4,6 +4,7 @@
 # Test keys stay in assembly; production uses protected-environment Azure OIDC.
 # Installation jobs consume the same artifact without checkout toolchains or rebuilds.
 # Public releases require timestamped trust; the upgrade fixture never ships.
+# Native storage acceptance gates assembly in every caller of this workflow.
 name: Python webview MSIX installation tests
 on:
   push:
@@ -47,6 +48,11 @@ jobs:
           choco install make --yes --no-progress
           uv sync --locked --python cpython-3.12-windows-x86_64-none
           rustup toolchain install stable --profile minimal
+      - name: Validate native storage before packaging
+        run: |
+          $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
+          make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-storage-durability
+          if ($LASTEXITCODE) { throw 'Native storage publication checks failed' }
       - name: Build antivirus, updater and Python payload
         env:
           PUBLIC_SIGNING: ${{ inputs.public_signing }}

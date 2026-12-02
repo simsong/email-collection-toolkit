@@ -88,3 +88,5 @@ Shared storage primitives must pass Windows-targeted type checks as well as
 native durability tests before installer publication. Windows shared-reader
 replacement must satisfy the [archive contract](requirements/ARCHIVE.md).
 Native filename buffers must own the complete UTF-16 string and its terminator.
+Windows installer assembly must wait for native storage acceptance in the shared
+installer workflow; a parallel CI result is not an assembly prerequisite.

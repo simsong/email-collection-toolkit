@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import signal
 import sqlite3
 import subprocess
 import sys
@@ -19,7 +18,7 @@ import pytest
 
 from mailarchiver.pff_source import PffReceipt
 from mailarchiver.change_signal import ChangeEvent
-from mailarchiver.file_events import ProcessActivity, process_alive, wait_for_path_state, wait_process_exit
+from mailarchiver.file_events import ProcessActivity, wait_for_path_state
 from mailarchiver.plugin_api import MailContainer, MailObject, SourceSpec
 from mailarchiver.plugin_loader import load_plugins
 from mailarchiver.pst_source import validate_record
@@ -49,6 +48,8 @@ def test_cancellation_reaps_silent_acknowledged_importer(
     cancellation, entered, expired = ChangeEvent(), Event(), Event()
     children: list[subprocess.Popen[bytes]] = []
     ready, producer = tmp_path / "ready", tmp_path / "silent.pst"
+    # Launch the interpreter itself so the acknowledged fixture is the owned Popen child.
+    interpreter = str(Path(getattr(sys, "_base_executable", sys.executable)).resolve(strict=True))
 
     class ObservedActivity(ProcessActivity):
         def __init__(self, child: subprocess.Popen[bytes], paths: list[Path], stop: ChangeEvent | None = None) -> None:
@@ -64,15 +65,6 @@ def test_cancellation_reaps_silent_acknowledged_importer(
             if child.poll() is None:
                 child.kill()
             child.wait(timeout=5)
-        if ready.exists() and (acknowledged := ready.read_text()):
-            producer_pid = int(acknowledged)
-            if process_alive(producer_pid):
-                try:
-                    os.kill(producer_pid, signal.SIGTERM)
-                except OSError:
-                    if process_alive(producer_pid):
-                        raise
-            wait_process_exit(producer_pid, timeout=5)
 
     def contain_failure() -> None:
         expired.set()
@@ -90,7 +82,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
     original = producer.read_bytes()
     archive = tmp_path / "archive"
     archive.mkdir()
-    configure(archive, "pst", pst_module.PstSettings(executable=sys.executable).model_dump(mode="json"))
+    configure(archive, "pst", pst_module.PstSettings(executable=interpreter).model_dump(mode="json"))
     monkeypatch.setattr(pst_module if kind != "pff" else pff_module, "ProcessActivity", ObservedActivity)
 
     def extract() -> None:
@@ -98,7 +90,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
             run_ingest(IngestRequest(archive=archive, roots=[str(producer)], scan_policy="not-scanned",
                 owner_rules=OwnerRules(include=["owner@example.test"])), stop_event=cancellation, terminal=False)
         elif kind == "pff":
-            list(pff_module.run_converter([sys.executable, str(producer)], tmp_path / "output", tmp_path / "stderr",
+            list(pff_module.run_converter([interpreter, str(producer)], tmp_path / "output", tmp_path / "stderr",
                 pff_module.PffSettings(), "fixture", os.environ.copy(), cancellation=cancellation))
         else:
             registry = load_plugins(archive=archive, scan_policy="not-scanned", cancellation=cancellation)
@@ -111,16 +103,13 @@ def test_cancellation_reaps_silent_acknowledged_importer(
         future = pool.submit(extract)
         try:
             wait_for_path_state([ready], lambda: ready.exists() and ready.read_text(), timeout=5)
-            producer_pid = int(ready.read_text())
-            assert process_alive(producer_pid), "Acknowledged importer exited before cancellation"
             assert entered.wait(5), "Importer did not enter its actual activity wait"
+            assert len(children) == 1 and children[0].poll() is None
+            assert children[0].pid == int(ready.read_text()), "Fixture must launch the owned interpreter directly"
             cancellation.set()
             with pytest.raises(IngestInterrupted if kind == "pst-ingest" else CancelledError):
                 future.result(timeout=5)
             assert len(children) == 1 and children[0].poll() is not None
-            # Windows venv Python launches its interpreter in a separate, owned process.
-            wait_process_exit(producer_pid, timeout=5)
-            assert not process_alive(producer_pid), "Acknowledged importer survived cancellation"
             assert not expired.is_set(), "Cancellation required the containment deadline"
             assert producer.read_bytes() == original
         finally:
