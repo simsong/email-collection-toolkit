@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from pydantic import BaseModel, Field
+from webview import Window
 
 from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.__main__ import IngestRequest, run_ingest
@@ -246,16 +247,18 @@ def test_sources_tab_checkbox_and_imap_config_use_the_writer_lease(tmp_path: Pat
         app.shutdown()
 
 
-def test_opening_an_open_archive_raises_its_native_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_opening_an_open_archive_raises_its_native_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str,
+) -> None:
     """DESKTOP: File Open, Open Recent and Finder opens raise the archive's window rather than adding a copy."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
 
-    class NativeWindow:
-        # Native-window protocol boundary only; the controller and application routing are real.
-        uid = "open-archive-fixture"
-
+    class NativeWindow(Window):
+        # Keep SDK state/events real; observe only the OS-backed restore/show boundary.
         def __init__(self) -> None:
+            super().__init__("open-archive-fixture", "Archive fixture", url=None)
             self.raised = 0
 
         def restore(self) -> None:
@@ -271,11 +274,14 @@ def test_opening_an_open_archive_raises_its_native_window(tmp_path: Path, monkey
     monkeypatch.setattr(app, "create_search_window",
                         lambda *_args, **_kwargs: pytest.fail("an open archive must not get a second window"))
     try:
-        assert app.open_document(archive) is api
-        assert app.open_recent_document(archive)
-        assert app.handle_open_documents((archive,)) == []
-        assert native.raised == 3
-        assert api.document is not None and api.document.window_ids == (api.search_window.window_id,)
+        with monkeypatch.context() as platform_boundary:
+            platform_boundary.setattr(sys, "platform", platform)
+            assert app.open_document(archive) is api
+            assert app.open_recent_document(archive)
+            assert app.handle_open_documents((archive,)) == []
+            assert native.raised == 3
+            assert api.document is not None and api.document.window_ids == (api.search_window.window_id,)
+            assert len(native.events.shown) == len(native.events.closed) == int(platform == "win32")
     finally:
         app._apis.clear()
         api.window = None
