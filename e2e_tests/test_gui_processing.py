@@ -15,9 +15,10 @@ from playwright.sync_api import Dialog, Page, expect
 from e2e_tests.browser_notifications import notify_status
 from mailarchiver.__main__ import IngestRequest, load_processing_request, run_ingest
 from mailarchiver.application import IngestJob
+from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.gui_app import AboutApi, ApplicationNotice, DocumentOptionsApi, GUI_DIRECTORY, SEARCH_BRIDGE_METHODS, GuiApi, IdentityPickerApi, IngestWindowApi
 from mailarchiver.gui_processing import PickerPage, connection, resume_request, unfinished_work
-from mailarchiver.ingest_status import ImapDownloadCoverage, IngestStatusFile, read_ingest_history
+from mailarchiver.ingest_status import ImapDownloadCoverage, IngestStatusFile, latest_ingest_status, read_ingest_history, status_directory
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.writer_lock import WriterLease
 from tests.test_gui_processing import build_entity_archive, build_phone_archive, build_deferred_archive, build_interrupted_archive, open_headless, wait_for_import
@@ -431,6 +432,14 @@ def test_continue_processing_disabled_until_background_work_finishes(tmp_path: P
         expect(page.locator("#processing-dialog")).not_to_be_visible()
         expect(page.locator("#processing-open")).to_be_disabled()
         expect(observer.locator("#processing-open")).to_be_disabled()
+
+        def processing_started() -> bool:
+            status = latest_ingest_status(archive)
+            return ((archive / "processor-entered").exists() and status is not None and status.state == "running"
+                    and (status.processing_active or status.activity_kind == "processing"))
+
+        wait_for_path_state((archive, status_directory(archive)), processing_started, timeout=60)
+        notify_status(page, observer)
         page.reload()
         expect(page.locator("#processing-open")).to_be_disabled()
         expect(page.locator("#ingest-status-line")).to_contain_text("processing tasks finished")
