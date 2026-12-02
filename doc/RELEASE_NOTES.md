@@ -6,6 +6,13 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a124 — Windows rename filename safety
+
+- Terminate native rename filenames with a complete UTF-16 NUL character while
+  keeping the native byte count limited to the filename itself.
+- Cover reserved characters and Unicode in the shared-reader regressions, and
+  run native storage checks in the existing Windows CI job before packaging.
+
 ## 1.0.0a123 — Windows publication with open readers
 
 - Repair native Windows file replacement while compatible readers still hold

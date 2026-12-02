@@ -31,7 +31,7 @@ from mailarchiver.standalone_verify import open_shared_read, replace_shared_file
 @pytest.mark.skipif(os.name != "nt", reason="Windows DELETE-sharing publication semantics")
 @pytest.mark.parametrize("share_delete", [True, False])
 @pytest.mark.parametrize("publish", [replace_file, replace_shared_file], ids=["archive", "standalone"])
-@pytest.mark.parametrize("label", ["plain", "café-😀"])
+@pytest.mark.parametrize("label", ["plain", "café #100% & 😀"])
 def test_atomic_publication_uses_explicit_reader_sharing_without_timed_retries(
     tmp_path: Path, share_delete: bool, publish: Callable[[Path, Path], None], label: str,
 ) -> None:

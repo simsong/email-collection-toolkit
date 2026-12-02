@@ -96,6 +96,13 @@ def _windows_path(path: Path) -> str:
     return "\\\\?\\UNC\\" + name[2:] if name.startswith("\\\\") else "\\\\?\\" + name
 
 
+def _windows_rename_information(name: str) -> ctypes.Array[ctypes.c_char]:
+    """Pack the native rename header and UTF-16 filename for SetFileInformationByHandle."""
+    encoded = name.encode("utf-16-le", errors="surrogatepass")
+    packet = struct.pack("@IPI", 3, 0, len(encoded)) + encoded + b"\0\0"
+    return ctypes.create_string_buffer(packet, len(packet))
+
+
 def replace_shared_file(source: Path, destination: Path) -> None:
     """Publish one complete file while retaining bytes held by compatible readers."""
     if os.name != "nt":
@@ -127,10 +134,9 @@ def replace_shared_file(source: Path, destination: Path) -> None:
         if handle in (None, ctypes.c_void_p(-1).value):
             raise ctypes.WinError(ctypes.get_last_error())
         handles.append(handle)
-        encoded = _windows_path(destination).encode("utf-16-le", errors="surrogatepass")
         # FILE_RENAME_INFO: native DWORD/pointer/DWORD padding, then UTF-16 bytes.
         # REPLACE_IF_EXISTS | POSIX_SEMANTICS keeps existing target handles valid.
-        information = ctypes.create_string_buffer(struct.pack("@IPI", 3, 0, len(encoded)) + encoded)
+        information = _windows_rename_information(_windows_path(destination))
         if not native.FlushFileBuffers(handle):
             raise ctypes.WinError(ctypes.get_last_error())
         if not native.SetFileInformationByHandle(handle, 22, information, ctypes.sizeof(information)):

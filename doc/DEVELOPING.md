@@ -115,6 +115,8 @@ cancellation and shutdown behavior, plus native Cocoa subscriptions on macOS.
 .NET network subscriptions and registered callback dispatch without suspending the
 computer or changing its network. Branch CI runs that focused Windows gate;
 installed-package and real sleep/network-change acceptance remain separate checks.
+That existing Windows job also runs `make test-storage-durability` before
+packaging, including real shared-reader replacement and fallback dispatch.
 `make test-frozen-lifecycle` requires macOS and builds a disposable PyInstaller
 executable with the production Python collection flags. It verifies native
 lifecycle adapter discovery, synthetic Workspace sleep/wake and subscription

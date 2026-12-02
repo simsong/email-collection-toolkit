@@ -89,6 +89,9 @@ jobs:
       - name: Exercise native lifecycle subscriptions and common handlers
         shell: bash
         run: make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-windows-lifecycle
+      - name: Exercise native storage publication before packaging
+        shell: bash
+        run: make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-storage-durability
 
   static-rust:
     needs: ci-gate

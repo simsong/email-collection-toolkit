@@ -71,6 +71,9 @@ delay, copy or overwrite-in-place fallback is used. Native portable-writer tests
 cover sharing permission/denial through both callers with ASCII and Unicode paths.
 Fault injection exercises unsupported-operation dispatch and real legacy I/O on
 Windows; actual FAT-volume acceptance remains a separate check.
+Rename buffers include a complete two-byte UTF-16 terminator outside the declared
+filename byte length. Platform-independent packet tests cover ASCII and Unicode
+names, and the existing Windows CI job runs the native storage target before packaging.
 
 The rename flags and retained-handle behavior follow the
 [Microsoft API reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information).
