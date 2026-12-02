@@ -155,16 +155,14 @@ def test_activity_suspend_and_continue_control_a_rebuild(tmp_path: Path) -> None
         assert stopped.stop_label == "Suspend"
 
         assert activity.resume_import()
-        deadline = time.monotonic() + 60
-        while True:
-            history = GuiIngestHistory.model_validate(activity.history())
-            if not history.active and history.statuses[0].state == "completed":
-                break
-            assert time.monotonic() < deadline, history.statuses[0].state
-            time.sleep(0.05)
+        with app._lock:
+            rebuild, = (future for future, task in app._tasks.items() if task.name == "Rebuild databases")
+        rebuild.result(timeout=60)  # The command queues processor replay after publishing database completion.
         wait_for_import(api)
+        history = GuiIngestHistory.model_validate(activity.history())
+        assert not history.active and history.statuses[0].state == "completed"
         assert (archive / "archive.sqlite3.old").read_bytes() == before
-        assert not GuiIngestHistory.model_validate(activity.history()).can_resume
+        assert not history.can_resume
     finally:
         api.close()
         app.shutdown()
