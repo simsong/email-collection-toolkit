@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import pytest
 
 from mailarchiver.pff_source import PffReceipt
 from mailarchiver.change_signal import ChangeEvent
-from mailarchiver.file_events import ProcessActivity, wait_for_path_state
+from mailarchiver.file_events import ProcessActivity, process_alive, wait_for_path_state, wait_process_exit
 from mailarchiver.plugin_api import MailContainer, MailObject, SourceSpec
 from mailarchiver.plugin_loader import load_plugins
 from mailarchiver.pst_source import validate_record
@@ -47,6 +48,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
 
     cancellation, entered, expired = ChangeEvent(), Event(), Event()
     children: list[subprocess.Popen[bytes]] = []
+    ready, producer = tmp_path / "ready", tmp_path / "silent.pst"
 
     class ObservedActivity(ProcessActivity):
         def __init__(self, child: subprocess.Popen[bytes], paths: list[Path], stop: ChangeEvent | None = None) -> None:
@@ -57,14 +59,26 @@ def test_cancellation_reaps_silent_acknowledged_importer(
             entered.set()
             return super().wait(timeout)
 
-    def contain_failure() -> None:
-        expired.set()
+    def stop_fixture() -> None:
         for child in children:
             if child.poll() is None:
                 child.kill()
+            child.wait(timeout=5)
+        if ready.exists() and (acknowledged := ready.read_text()):
+            producer_pid = int(acknowledged)
+            if process_alive(producer_pid):
+                try:
+                    os.kill(producer_pid, signal.SIGTERM)
+                except OSError:
+                    if process_alive(producer_pid):
+                        raise
+            wait_process_exit(producer_pid, timeout=5)
+
+    def contain_failure() -> None:
+        expired.set()
+        stop_fixture()
 
     watchdog = Timer(10, contain_failure)
-    ready, producer = tmp_path / "ready", tmp_path / "silent.pst"
     producer.write_text(
         "# Run a real silent extraction fixture until its owner cancels.\n"
         "# Publish readiness once, before waiting on an actual flag.\n"
@@ -97,22 +111,23 @@ def test_cancellation_reaps_silent_acknowledged_importer(
         future = pool.submit(extract)
         try:
             wait_for_path_state([ready], lambda: ready.exists() and ready.read_text(), timeout=5)
+            producer_pid = int(ready.read_text())
+            assert process_alive(producer_pid), "Acknowledged importer exited before cancellation"
             assert entered.wait(5), "Importer did not enter its actual activity wait"
             cancellation.set()
             with pytest.raises(IngestInterrupted if kind == "pst-ingest" else CancelledError):
                 future.result(timeout=5)
             assert len(children) == 1 and children[0].poll() is not None
-            assert children[0].pid == int(ready.read_text())
+            # Windows venv Python launches its interpreter in a separate, owned process.
+            wait_process_exit(producer_pid, timeout=5)
+            assert not process_alive(producer_pid), "Acknowledged importer survived cancellation"
             assert not expired.is_set(), "Cancellation required the containment deadline"
             assert producer.read_bytes() == original
         finally:
             cancellation.set()
-            for child in children:
-                if child.poll() is None:
-                    child.kill()
-                child.wait(timeout=5)
             watchdog.cancel()
             watchdog.join(timeout=5)
+            stop_fixture()
 
 
 @pytest.mark.parametrize("kind", ["pst", "pff"])

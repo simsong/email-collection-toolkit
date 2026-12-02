@@ -88,7 +88,7 @@ class Engine:
             self._check(self.lib.cl_engine_set_str(self.engine, 13, os.fsencode(temporary_directory)))
             if certs := certificates_path():
                 self._check(self.lib.cl_engine_set_str(self.engine, CL_ENGINE_CVDCERTSDIR, os.fsencode(certs)))
-            signatures = c.c_uint()
+            signatures = c.c_uint(0)
             for definition in definitions.files:
                 # Keep signature and bytecode scanning; omit CL_DB_PHISHING_URLS
                 # so legitimate redirect links do not trigger URL-phishing heuristics.

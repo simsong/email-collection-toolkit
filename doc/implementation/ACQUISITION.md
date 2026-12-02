@@ -8,6 +8,10 @@ waiting, checks already-set cancellation, and wakes its native wait so protected
 child cleanup runs. The cancellation hook holds only a weak reference to the wait
 resources. Ordinary external `threading.Event` callers remain cooperatively
 checked at host boundaries; GUI/standalone CLI use the notifying `ChangeEvent`.
+Cancellation regressions check the producer's reported PID through native process
+exit observation; Windows venv Python can launch a separate interpreter process.
+Failed containment and teardown terminate and wait for the acknowledged interpreter
+independently of its launcher, after the successful-cancellation assertions.
 
 Current implementation and validation boundaries. Deferred feature designs
 live in [plans](../plans/README.md); historical evidence does not validate this revision.

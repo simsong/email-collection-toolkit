@@ -12,6 +12,8 @@ Rust delivery plans and historical package checks are not current acceptance.
   keeping the native byte count limited to the filename itself.
 - Cover reserved characters and Unicode in the shared-reader regressions, and
   run native storage checks in the existing Windows CI job before packaging.
+- Check the actual acknowledged producer's exit in cancellation tests, including
+  Windows Python launchers whose interpreter has a different process ID.
 
 ## 1.0.0a123 — Windows publication with open readers
 
