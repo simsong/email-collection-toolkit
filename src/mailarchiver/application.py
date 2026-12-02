@@ -54,6 +54,10 @@ class InvalidArchiveError(ValueError):
     """An archive path failed document validation or required crash recovery."""
 
 
+MultiMessageFormat = Literal["mbox", "zip"]
+MULTI_MESSAGE_FORMATS: tuple[MultiMessageFormat, ...] = ("mbox", "zip")
+
+
 class ApplicationPreferences(BaseModel):
     """Discardable, versioned state stored outside every archive."""
 
@@ -64,6 +68,10 @@ class ApplicationPreferences(BaseModel):
     automatic_update_checks: bool = True
     workers: WorkerPreferences = Field(default_factory=WorkerPreferences)
     imap_connections: ImapConnectionLimit = DEFAULT_IMAP_CONNECTIONS
+    # How dragging two or more messages out of a search window packages them.
+    multi_message_drag_format: MultiMessageFormat = "mbox"
+    # Application-scope What's New ids the user chose Don't show again for.
+    whats_new_dismissed: list[str] = Field(default_factory=list)
 
 
 class ApplicationPreferencesStore:
@@ -74,7 +82,10 @@ class ApplicationPreferencesStore:
 
     def read(self) -> ApplicationPreferences:
         if not self.path.exists():
-            return ApplicationPreferences()
+            # A new user has nothing to catch up on: every shipped entry starts seen.
+            # The baseline is saved with the first preference write (such as opening an archive).
+            from .whats_new import entry_ids  # pylint: disable=import-outside-toplevel
+            return ApplicationPreferences(whats_new_dismissed=entry_ids("application"))
         return ApplicationPreferences.model_validate_json(read_shared_text(self.path))
 
     def write(self, preferences: ApplicationPreferences) -> None:
@@ -212,6 +223,8 @@ class StartupResult(BaseModel):
 
     windows: list[SearchWindow]
     errors: list[str] = Field(default_factory=list)
+    # Existing search windows to raise because their archive was already open.
+    focused: list[SearchWindow] = Field(default_factory=list)
 
 
 def application_preferences_path() -> Path:
@@ -316,9 +329,13 @@ def create_empty_archive(path: Path, *, owner_rules: OwnerRules | None = None) -
         initialize_bag(canonical)
         create_catalog(canonical / "archive.sqlite3").close()
         create_search(canonical / "search.sqlite3").close()
-        if owner_rules is not None:
-            from .archive_config import ArchiveConfig, save_archive_config  # pylint: disable=import-outside-toplevel
-            save_archive_config(canonical, ArchiveConfig(owner=owner_rules))
+        from .archive_config import ArchiveConfig, save_archive_config  # pylint: disable=import-outside-toplevel
+        from .whats_new import entry_ids  # pylint: disable=import-outside-toplevel
+        # Archive-scope What's New notices describe changes to existing archives,
+        # so a new archive starts with all of them seen.
+        seen = entry_ids("archive")
+        if owner_rules is not None or seen:
+            save_archive_config(canonical, ArchiveConfig(owner=owner_rules, seen_notices=seen))
     finally:
         lease.release()
     return ArchiveDocument.open(display)
@@ -497,6 +514,26 @@ class ApplicationController:
                 self._preferences = previous
                 raise OSError(self.preference_error)
 
+    def dismiss_whats_new(self, ids: list[str]) -> None:
+        """Record Don't show again for application-scope What's New entries."""
+        with self._lock:
+            added = [entry_id for entry_id in ids if entry_id not in self._preferences.whats_new_dismissed]
+            if added:
+                self._preferences.whats_new_dismissed = [*self._preferences.whats_new_dismissed, *added]
+                self._write_preferences()
+
+    def configure_drag_format(self, value: MultiMessageFormat, *, strict: bool = False) -> None:
+        """Save how dragging several messages packages them (MBOX or ZIP of .eml)."""
+        if value not in MULTI_MESSAGE_FORMATS:
+            raise ValueError(f"unknown multi-message drag format {value!r}")
+        with self._lock:
+            previous = self._preferences.model_copy(deep=True)
+            self._preferences.multi_message_drag_format = value
+            self._write_preferences()
+            if strict and self.preference_error:
+                self._preferences = previous
+                raise OSError(self.preference_error)
+
     def initialize_updates(self, installed_version: str) -> UpdateChannel:
         """Migrate an unset choice once, using the installed release's track."""
         channel = self._preferences.update_channel or default_channel(installed_version)
@@ -552,6 +589,34 @@ class ApplicationController:
         except InvalidArchiveError:
             self._forget_recent(path)
             raise
+
+    def existing_search_window(self, document: ArchiveDocument) -> SearchWindow | None:
+        """Return the window Open should raise for an already-open archive.
+
+        Prefer the active window when it shows this document, otherwise the
+        most recently created one, so reopening never spawns a duplicate.
+        """
+        with self._lock:
+            active = self._windows.get(self._active_window_id or "")
+            if active is not None and active.document_id == document.descriptor.document_id:
+                return active
+            return next(
+                (window for window in reversed(self._windows.values())
+                 if window.document_id == document.descriptor.document_id),
+                None,
+            )
+
+    def open_document_window(self, path: Path, *, recent: bool = False) -> tuple[SearchWindow, bool]:
+        """Open an archive for File Open or an OS open event.
+
+        Returns the window to show and whether it is new. An archive that
+        already has a search window reuses (and activates) that window.
+        """
+        document = self.open_recent_document(path) if recent else self.open_document(path)
+        existing = self.existing_search_window(document)
+        if existing is not None:
+            return self.activate_window(existing.window_id), False
+        return self.new_search_window(document), True
 
     def new_search_window(self, document: ArchiveDocument | None = None) -> SearchWindow:
         target = document or self.active_document
@@ -649,13 +714,18 @@ class ApplicationController:
 
     def handle_open_documents(self, paths: tuple[Path, ...]) -> StartupResult:
         windows: list[SearchWindow] = []
+        focused: list[SearchWindow] = []
         errors: list[str] = []
         for path in paths:
             try:
-                windows.append(self.new_search_window(self.open_document(path)))
+                window, created = self.open_document_window(path)
             except InvalidArchiveError as error:
                 errors.append(str(error))
-        return StartupResult(windows=windows, errors=errors)
+                continue
+            target = windows if created else focused
+            if window not in windows and window not in focused:
+                target.append(window)
+        return StartupResult(windows=windows, errors=errors, focused=focused)
 
     def startup(self, explicit_paths: tuple[Path, ...] = (), *, new: bool = False) -> StartupResult:
         errors = [self.preference_error] if self.preference_error else []

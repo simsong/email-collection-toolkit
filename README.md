@@ -147,10 +147,17 @@ See [Command line](https://simsong.github.io/email-collection-toolkit/command-li
 
 ## Community
 
-Ask questions and suggest features in the
-[Community Forum](https://github.com/simsong/email-collection-toolkit/discussions),
-and report bugs in the
-[issue tracker](https://github.com/simsong/email-collection-toolkit/issues).
+- **[ect-announce](https://groups.google.com/g/ect-announce)**: low-traffic
+  announcements of new releases and changes that need an archive rebuild. Please join.
+- **[ect-discuss](https://groups.google.com/g/ect-discuss)**: questions and
+  discussion among users. Don't paste real email contents into posts.
+
+No Google account? Email `ect-announce+subscribe@googlegroups.com` or
+`ect-discuss+subscribe@googlegroups.com` and reply to the confirmation.
+Report bugs in the
+[issue tracker](https://github.com/simsong/email-collection-toolkit/issues), not on
+the lists, and suggest features in the
+[Community Forum](https://github.com/simsong/email-collection-toolkit/discussions).
 
 ## Copyright and licenses
 

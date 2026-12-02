@@ -31,6 +31,17 @@
       <p>macOS installers require Apple Silicon; Windows installers run on x64 or ARM.
         Choose your update stream in the application's Preferences panel.</p>
       <p>Current release: <a href="{{ releases.current_url }}">{{ releases.current_version }}</a>{% if not releases.stable.tag and releases.preview.tag %} (preview){% endif %}</p>
+      <div class="mailing-lists" id="mailing-lists">
+        <h2>Stay in touch</h2>
+        <p><a class="button secondary" href="{{ config.extra.announce_list }}">Join ect-announce</a>
+          Low-traffic announcements: new releases and changes that need you to rebuild an archive.</p>
+        <p><a class="button secondary" href="{{ config.extra.discuss_list }}">Join ect-discuss</a>
+          Questions and discussion among users.</p>
+        <p class="mailing-lists-note">No Google account? Send any email to
+          <a href="mailto:{{ config.extra.announce_subscribe }}">{{ config.extra.announce_subscribe }}</a> or
+          <a href="mailto:{{ config.extra.discuss_subscribe }}">{{ config.extra.discuss_subscribe }}</a> and reply to the confirmation.
+          <a href="{{ get_url(path='discussions/') }}">More about the lists</a>.</p>
+      </div>
       <details><summary>Platform downloads</summary>
         {% for stream in [releases.stable, releases.preview] %}
         {% if stream.mac_url %}<p>{{ stream.version }}{% if stream.tag == releases.preview.tag %} (preview){% endif %}:
@@ -104,7 +115,7 @@
   <section class="resource-grid shell" aria-labelledby="resources-title">
     <div class="section-heading"><p class="eyebrow">Learn more</p><h2 id="resources-title">Explore the project.</h2></div>
     <a class="resource-card" href="{{ get_url(path='manual/') }}"><span aria-hidden="true">↗</span><h3>User Manual</h3><p>Quick start, importing, searching, archive care, and troubleshooting.</p></a>
-    <a class="resource-card" href="{{ get_url(path='discussions/') }}"><span aria-hidden="true">↗</span><h3>Community Forum</h3><p>Announcements, feature discussions, and support links.</p></a>
+    <a class="resource-card" href="{{ get_url(path='discussions/') }}"><span aria-hidden="true">↗</span><h3>Community</h3><p>Mailing lists, feature discussions, and where to report bugs.</p></a>
     <a class="resource-card" href="{{ config.extra.release_notes }}"><span aria-hidden="true">↗</span><h3>Release notes</h3><p>Changes included in current and previous releases.</p></a>
   </section>
 </main>

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import FIRST_COMPLETED, wait
+from contextlib import closing
 import sqlite3
 import subprocess
 import sys
@@ -15,11 +17,34 @@ import pytest
 from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.processing.api import RAW_MESSAGE, ProcessingObject
 from mailarchiver.processing.registry import fingerprint, load_processors
-from mailarchiver.processing.runtime import run
+from mailarchiver.processing.runtime import dispatch_steps, run
 from mailarchiver.processing.store import connect, report, submit
 
 FIXTURES = Path(__file__).parent / "processing_plugins"
 MESSAGE = Path(__file__).parent / "data/credible_date_with_quoted_body.eml"
+
+
+def test_cooperative_stop_retains_returned_invocation_before_resume(tmp_path: Path) -> None:
+    """PROCESSING: checkpoint a returned result without starting another subscriber on stop."""
+    archive = tmp_path / "archive"
+    plugin(tmp_path, "first-effect", 'with (item.archive.path / "calls").open("a") as log:\n'
+        '    log.write("once\\n")\nreturn ProcessingResult()')
+    plugin(tmp_path, "later-effect", '(item.archive.path / "later").touch()\nreturn ProcessingResult()', rank=2)
+    plugins = load_processors((tmp_path,))
+    stop = threading.Event()
+    with connect(archive, create=True) as database:
+        submit(database, archive, MESSAGE, fingerprint(plugins))
+        with closing(dispatch_steps(database, plugins, cooperative=True, stop_claiming=stop.is_set)) as steps:
+            ready, _pending = wait(next(steps), timeout=5, return_when=FIRST_COMPLETED)
+            assert ready
+            stop.set()
+            with pytest.raises(StopIteration):
+                next(steps)
+        assert (archive / "calls").read_text() == "once\n"
+        assert not (archive / "later").exists()
+        assert database.execute("SELECT status FROM invocations WHERE kind='first-effect'").fetchall() == [("completed",)]
+        run(database, plugins, retry=True)
+        assert (archive / "calls").read_text() == "once\n" and (archive / "later").exists()
 
 
 def plugin(root: Path, kind: str, code: str, *, rank: int = 1, emits: str = "",
@@ -665,3 +690,13 @@ def test_idle_hook_bounds_the_dispatcher_wait_during_a_slow_processor(tmp_path: 
         result = run(database, plugins, workers=2, idle=idle)  # A worker pool; one worker runs inline.
     assert result.completed == 1
     assert len(calls) >= 4, calls
+
+
+@pytest.mark.parametrize("command", ["rebuild", "reprocess"])
+def test_processor_harness_rebuild_command_and_its_earlier_name(tmp_path: Path, command: str) -> None:
+    """PROCESSING: the harness queues a fresh generation with `rebuild`; `reprocess` remains accepted."""
+    from mailarchiver.processing.__main__ import main as harness  # pylint: disable=import-outside-toplevel
+    archive = tmp_path / "archive"
+    harness(["--archive", str(archive), "init"])
+    harness(["--archive", str(archive), command])
+    assert (archive / "processing.sqlite3").is_file()

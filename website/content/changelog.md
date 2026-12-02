@@ -4,6 +4,11 @@ description = "Changes to the Email Collection Toolkit website, separate from ap
 +++
 <!-- Copyright (C) 2026 Simson L. Garfinkel. All Rights Reserved. -->
 
+## 2026-11-30
+
+- Add the ect-announce and ect-discuss mailing lists, with signup links on the
+  home page and the Community page. Bug reports go to the issue tracker.
+
 ## 2026-11-23
 
 - Make the website the user guide. Add Quick start, Archive care, Command line

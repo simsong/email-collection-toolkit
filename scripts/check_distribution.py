@@ -19,6 +19,7 @@ REQUIRED_PACKAGE_MEMBERS = (
     "mailarchiver/contact_filters.yaml",
     "mailarchiver/local_source_rules.yaml",
     "mailarchiver/message_patterns.yaml",
+    "mailarchiver/whats_new.yaml",
     "mailarchiver/plugins/files/mbox/plugin.toml",
     "mailarchiver/plugins/files/pst/plugin.toml",
     "mailarchiver/plugins/files/ost/plugin.toml",
