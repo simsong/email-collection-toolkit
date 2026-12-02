@@ -87,5 +87,7 @@ platform and remaining limits. [The toolkit audit](TOOLKIT_AUDIT.md),
 review scopes and evidence; they are not blanket acceptance claims.
 
 `make test-storage-durability` runs native and Windows-targeted type checks and
-the existing full-flush/fallback tests. `durable_sync` explicitly excludes
-Windows before referencing the POSIX-only `fcntl.fcntl` function.
+the full-flush/fallback and shared-reader publication tests. `durable_sync`
+explicitly excludes Windows before referencing the POSIX-only `fcntl.fcntl`
+function. Archive and standalone integrity publication share the Windows rename
+helper described in [Archive](implementation/ARCHIVE.md#writer-lock).

@@ -6,7 +6,8 @@ Purpose: Publish flushed files with platform-appropriate rename durability.
 
 How it works:
 Replace files atomically, exclusively rename new files/directories, flush POSIX directories
-and use Windows write-through replacement with explicit reader sharing. On macOS,
+and use a flushed Windows POSIX-semantics rename for compatible open readers,
+with native legacy replacement on volumes lacking that operation. On macOS,
 ``fsync`` only hands data to the drive; ``durable_sync`` uses ``F_FULLFSYNC`` so
 the drive also flushes its write cache, and SQLite connections enable the same.
 
@@ -24,6 +25,8 @@ import os
 import sqlite3
 import sys
 from pathlib import Path
+
+from .standalone_verify import replace_shared_file
 
 try:
     import fcntl
@@ -79,7 +82,7 @@ def publish_exclusive(source: Path, destination: Path) -> None:
 
 
 def sync_directory(path: Path) -> None:
-    """Flush POSIX directory metadata; Windows publication uses MoveFileExW."""
+    """Flush POSIX directory metadata; Windows publication uses native flushes."""
     if os.name == "nt":
         return
     descriptor = os.open(path, os.O_RDONLY)
@@ -90,13 +93,9 @@ def sync_directory(path: Path) -> None:
 
 
 def replace_file(source: Path, destination: Path) -> None:
-    """Replace on the same volume, requesting Windows write-through completion."""
+    """Replace on the same volume, flushing publication through native primitives."""
     if os.name == "nt":
-        native = ctypes.WinDLL("kernel32", use_last_error=True)
-        native.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
-        native.MoveFileExW.restype = ctypes.c_int
-        if not native.MoveFileExW(str(source), str(destination), 0x9):
-            raise ctypes.WinError(ctypes.get_last_error())
+        replace_shared_file(source, destination)
     else:
         source.replace(destination)
         sync_directory(destination.parent)

@@ -6,6 +6,18 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a123 — Windows publication with open readers
+
+- Repair native Windows file replacement while compatible readers still hold
+  the previous file open. Archive metadata and the standalone integrity writer
+  share the same helper, with native flushes before and after the atomic rename.
+- Extend native publication regressions to both writers and Unicode paths,
+  retaining the check that a reader denying delete sharing preserves both files.
+- Preserve native legacy replacement when a volume lacks POSIX rename support;
+  close the acquired handles before fallback and retain other native errors.
+- Align the host-down interruption regression with the existing **Continue**
+  action; retain its transport classification and paused-outcome assertions.
+
 ## 1.0.0a122 — Windows release validation
 
 - Keep the POSIX-only full-flush call behind an explicit Windows platform guard,

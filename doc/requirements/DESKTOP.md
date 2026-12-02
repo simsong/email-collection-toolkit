@@ -408,7 +408,7 @@ Continue or the next completed import writes current manifests. Do not quit or c
 settings even if suspension precedes processing initialization, so reopening
 the archive can continue. Resume must preserve bytes and source idempotence.
 Network-interrupted IMAP runs display **paused** with a pause symbol and a
-**Resume** button. Explain that the network must be available before resuming;
+**Continue** button. Explain that the network must be available before continuing;
 do not display a failure traceback or error notice for this expected interruption.
 On macOS, one source picker accepts files and directories together with an
 **Import** action, without a preliminary source-type question. Its title names

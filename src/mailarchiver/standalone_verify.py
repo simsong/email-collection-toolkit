@@ -80,12 +80,76 @@ import json
 import mailbox
 import os
 import re
+import struct
 import sys
 from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, TypeVar
+
+
+def _windows_path(path: Path) -> str:
+    name = os.path.abspath(path)
+    if name.startswith("\\\\?\\"):
+        return name
+    return "\\\\?\\UNC\\" + name[2:] if name.startswith("\\\\") else "\\\\?\\" + name
+
+
+def replace_shared_file(source: Path, destination: Path) -> None:
+    """Publish one complete file while retaining bytes held by compatible readers."""
+    if os.name != "nt":
+        source.replace(destination)
+        return
+    native = ctypes.WinDLL("kernel32", use_last_error=True)
+    native.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                  ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    native.CreateFileW.restype = ctypes.c_void_p
+    native.CloseHandle.argtypes = [ctypes.c_void_p]
+    native.CloseHandle.restype = ctypes.c_int
+    native.FlushFileBuffers.argtypes = [ctypes.c_void_p]
+    native.FlushFileBuffers.restype = ctypes.c_int
+    native.SetFileInformationByHandle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    native.SetFileInformationByHandle.restype = ctypes.c_int
+    handles: list[int] = []
+    legacy_rename = False
+    try:
+        # Require existing target readers to share DELETE before changing either name.
+        target = native.CreateFileW(_windows_path(destination), 0x10000, 7, None, 3, 0x00200080, None)
+        if target in (None, ctypes.c_void_p(-1).value):
+            error = ctypes.get_last_error()
+            if error not in (2, 3):  # No target yet; the rename still validates its parent.
+                raise ctypes.WinError(error)
+        else:
+            handles.append(target)
+        # DELETE | GENERIC_WRITE, share read/write/delete, OPEN_EXISTING, no reparse following.
+        handle = native.CreateFileW(_windows_path(source), 0x40010000, 7, None, 3, 0x80200080, None)
+        if handle in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        handles.append(handle)
+        encoded = _windows_path(destination).encode("utf-16-le", errors="surrogatepass")
+        # FILE_RENAME_INFO: native DWORD/pointer/DWORD padding, then UTF-16 bytes.
+        # REPLACE_IF_EXISTS | POSIX_SEMANTICS keeps existing target handles valid.
+        information = ctypes.create_string_buffer(struct.pack("@IPI", 3, 0, len(encoded)) + encoded)
+        if not native.FlushFileBuffers(handle):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not native.SetFileInformationByHandle(handle, 22, information, ctypes.sizeof(information)):
+            error = ctypes.get_last_error()
+            if error not in (1, 50, 87):  # Invalid function, not supported, invalid parameter.
+                raise ctypes.WinError(error)
+            legacy_rename = True
+        elif not native.FlushFileBuffers(handle):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        for handle in reversed(handles):
+            native.CloseHandle(handle)
+    if legacy_rename:
+        # Volumes without POSIX rename keep their existing closed-target semantics.
+        native.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        native.MoveFileExW.restype = ctypes.c_int
+        if not native.MoveFileExW(_windows_path(source), _windows_path(destination), 0x9):
+            raise ctypes.WinError(ctypes.get_last_error())
+
 
 def open_shared_read(path: Path) -> BinaryIO:
     """Read existing bytes while allowing Windows atomic publication to replace their name."""
@@ -97,10 +161,7 @@ def open_shared_read(path: Path) -> BinaryIO:
     native.CreateFileW.restype = ctypes.c_void_p
     native.CloseHandle.argtypes = [ctypes.c_void_p]
     native.CloseHandle.restype = ctypes.c_int
-    name = str(path.resolve())
-    if not name.startswith("\\\\?\\"):
-        name = "\\\\?\\UNC\\" + name[2:] if name.startswith("\\\\") else "\\\\?\\" + name
-    handle = native.CreateFileW(name, 0x80000000, 7, None, 3, 0x80, None)
+    handle = native.CreateFileW(_windows_path(path.resolve()), 0x80000000, 7, None, 3, 0x80, None)
     if handle in (None, ctypes.c_void_p(-1).value):
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -434,14 +495,7 @@ def write_integrity_file(
                 raise ValueError(f"MBOX changed while writing integrity file: {mbox_path}")
             output.flush()
             _full_sync(output.fileno())
-        if os.name == "nt":
-            native = ctypes.WinDLL("kernel32", use_last_error=True)
-            native.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
-            native.MoveFileExW.restype = ctypes.c_int
-            if not native.MoveFileExW(str(temporary), str(destination), 0x9):
-                raise ctypes.WinError(ctypes.get_last_error())
-        else:
-            temporary.replace(destination)
+        replace_shared_file(temporary, destination)
         _sync_directory(destination.parent)
     except BaseException:
         temporary.unlink(missing_ok=True)

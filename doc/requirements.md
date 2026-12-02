@@ -85,4 +85,5 @@ platform and remaining limits. [The toolkit audit](TOOLKIT_AUDIT.md),
 review scopes and evidence; they are not blanket acceptance claims.
 
 Shared storage primitives must pass Windows-targeted type checks as well as
-native durability tests before installer publication.
+native durability tests before installer publication. Windows shared-reader
+replacement must satisfy the [archive contract](requirements/ARCHIVE.md).

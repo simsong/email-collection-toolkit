@@ -893,7 +893,7 @@ def test_host_down_is_a_resumable_transport_interruption(wrapped: bool) -> None:
             raise
     except (OSError, imaplib.IMAP4.abort) as error:
         assert connection_interrupted(error)
-        with pytest.raises(ImapPaused, match="IMAP connection was interrupted.*use Resume"):
+        with pytest.raises(ImapPaused, match="IMAP connection was interrupted.*use Continue"):
             session.__exit__(type(error), error, error.__traceback__)
 
 

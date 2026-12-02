@@ -59,6 +59,22 @@ whole archive locally; download-partition percentages do not measure this pass.
 
 ## Writer lock
 
+Windows file publication shares `standalone_verify.replace_shared_file` between
+the archive and standalone integrity writers. It opens the existing destination
+with delete access to honor readers' sharing decisions, then uses
+`SetFileInformationByHandle` with `FileRenameInfoEx` and replace/POSIX flags,
+flushing a write-through source handle before and after the rename. Compatible
+readers retain the previous object. Only unsupported-operation errors (1, 50,
+87) close all handles and fall back to write-through `MoveFileExW`, preserving
+ordinary publication on FAT-family volumes. Other errors propagate. No retry
+delay, copy or overwrite-in-place fallback is used. Native portable-writer tests
+cover sharing permission/denial through both callers with ASCII and Unicode paths.
+Fault injection exercises unsupported-operation dispatch and real legacy I/O on
+Windows; actual FAT-volume acceptance remains a separate check.
+
+The rename flags and retained-handle behavior follow the
+[Microsoft API reference](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information).
+
 Every write to an archive holds one cross-process lock; the code is
 `src/mailarchiver/writer_lock.py` (`WriterLease`). There are two layers.
 

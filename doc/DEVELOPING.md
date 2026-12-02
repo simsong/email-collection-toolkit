@@ -58,7 +58,7 @@ Run any CLI command from the checkout with `uv run --locked ect COMMAND`. Set
 | `make check-quick`, `make check-quick-tests`, `make test-quick` | The same without tests marked `slow` (real ClamAV/IMAP/PST runs and whole-import end-to-end, recovery and quit modules, and the Rust corpus import). Ordinary CI pushes run `check-quick-tests`; `[full-ci]` or `[release-ci]` in the commit message, or a manual "Run workflow" with full selected, runs `check-tests` |
 | `make ruff`, `make lint`, `make types` | Individual static checks. Ruff must pass with zero diagnostics |
 | `make test`, `make test-e2e` | Unit suite and end-to-end suite |
-| `make test-storage-durability` | Flush/fallback tests plus native and Windows-targeted checks of the shared storage primitives |
+| `make test-storage-durability` | Flush/fallback and shared-reader publication tests plus native and Windows-targeted checks; native Windows cases skip elsewhere |
 | `make benchmark-import` | Time a synthetic import; see [below](#performance-benchmark) |
 | `make website-preview` | Serve the website at `127.0.0.1:1111` |
 | `make website-check`, `make website-download-check` | Website links and rendered download checks |
