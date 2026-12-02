@@ -6,6 +6,14 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a122 — Windows release validation
+
+- Keep the POSIX-only full-flush call behind an explicit Windows platform guard,
+  fixing the Windows installer candidate's type-check failure without changing
+  archive durability behavior.
+- Add `make test-storage-durability` for the existing flush/fallback tests and
+  native plus Windows-targeted type checks.
+
 ## 1.0.0a121 — mailing lists
 
 - New mailing lists: **ect-announce** (moderated, low-traffic: releases and changes

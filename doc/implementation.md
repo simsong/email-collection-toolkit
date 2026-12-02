@@ -85,3 +85,7 @@ through the real authorized execution path and report the tested revision,
 platform and remaining limits. [The toolkit audit](TOOLKIT_AUDIT.md),
 [threading review](THREADING.md) and [timing audit](TIMING_AUDIT.md) retain their
 review scopes and evidence; they are not blanket acceptance claims.
+
+`make test-storage-durability` runs native and Windows-targeted type checks and
+the existing full-flush/fallback tests. `durable_sync` explicitly excludes
+Windows before referencing the POSIX-only `fcntl.fcntl` function.

@@ -40,7 +40,7 @@ def durable_sync(descriptor: int) -> None:
     Falls back to ``fsync`` where ``F_FULLFSYNC`` is refused (some network and
     FUSE file systems), as SQLite does.
     """
-    if _FULLFSYNC is not None and fcntl is not None:
+    if sys.platform != "win32" and _FULLFSYNC is not None and fcntl is not None:
         try:
             fcntl.fcntl(descriptor, _FULLFSYNC)
             return

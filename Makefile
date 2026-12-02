@@ -1157,6 +1157,16 @@ test-desktop-lifecycle: ruff
 test-windows-lifecycle: test-desktop-lifecycle
 	uv run --locked python -c "import sys; assert sys.platform == 'win32', 'Requires native Windows execution'"
 
+# Durability fallback tests plus Windows-targeted checks of the shared sync code.
+.PHONY: test-storage-durability
+test-storage-durability: ruff
+	uv run --locked pylint src/mailarchiver/storage_sync.py tests/test_storage_durability.py
+	uv run --locked ty check src/mailarchiver/storage_sync.py tests/test_storage_durability.py --error-on-warning
+	uv run --locked ty check src/mailarchiver/storage_sync.py tests/test_storage_durability.py --python-platform win32 --error-on-warning
+	uv run --locked pyright src/mailarchiver/storage_sync.py tests/test_storage_durability.py --warnings
+	uv run --locked pyright src/mailarchiver/storage_sync.py tests/test_storage_durability.py --pythonplatform Windows --warnings
+	uv run --locked pytest -q tests/test_storage_durability.py $(PYTEST_ARGS)
+
 # Real TLS transient faults, persistent pause fallback and source-byte validation.
 .PHONY: test-imap-recovery
 test-imap-recovery: ruff
