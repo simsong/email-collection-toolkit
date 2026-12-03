@@ -447,52 +447,85 @@ def test_file_worker_pool_preserves_deferred_discovery_traceback() -> None:
 
 
 @pytest.mark.skipif(not hasattr(signal, "pthread_kill"), reason="POSIX thread-directed signals")
-def test_interrupt_delivered_to_a_worker_thread_still_wakes_the_owner(tmp_path: Path) -> None:
+@pytest.mark.parametrize("wakeups", [True, False])
+def test_interrupt_delivered_to_a_worker_thread_still_wakes_the_owner(tmp_path: Path, wakeups: bool) -> None:
     """macOS may deliver Ctrl-C to any thread; the owner must still acknowledge it at once."""
-    release = tmp_path / "release-worker"
+    release, interrupt = tmp_path / "release-worker", tmp_path / "interrupt-worker"
     script = textwrap.dedent("""
         import signal, sys, threading
+        from concurrent.futures import _base
         from pathlib import Path
+        from mailarchiver import __main__ as application
         from mailarchiver.__main__ import ProgressReporter, run_file_workers
+        from mailarchiver.file_events import wait_for_path_state
 
-        release = Path(sys.argv[1])
+        release, interrupt = map(Path, sys.argv[1:3])
+        if sys.argv[3] == 'disabled':
+            application.console_signal = lambda: None
         progress = ProgressReporter()
+        interrupted = threading.Event()
+        # Latch the real signal: handling it before the native wait must not bypass the wakeup check.
+        signal.signal(signal.SIGINT, lambda *_args: interrupted.set())
+        waiting = threading.Event()
+        condition = None
+        class ObservedCondition(threading.Condition):
+            def wait(self, timeout=None):
+                waiting.set()
+                return super().wait(timeout)
+        install = _base._create_and_install_waiters
+        def install_observed_waiter(futures, return_when):
+            global condition
+            waiter = install(futures, return_when)
+            condition = ObservedCondition(threading.Lock())
+            waiter.event._cond = condition
+            return waiter
+        # Observe the actual condition wait; preserve its real locking and wakeup behavior.
+        _base._create_and_install_waiters = install_observed_waiter
         def worker(_item):
             print('worker-ready', flush=True)
-            sys.stdin.readline()
-            signal.pthread_kill(threading.get_ident(), signal.SIGINT)
-            from mailarchiver.file_events import wait_for_path_state
+            assert waiting.wait(30), 'owner did not enter its condition wait'
+            # Acquiring this lock proves Condition.wait installed its waiter and released it.
+            with condition:
+                print('owner-ready', flush=True)
+                wait_for_path_state([interrupt], interrupt.exists, timeout=30)
+                signal.pthread_kill(threading.get_ident(), signal.SIGINT)
             wait_for_path_state([release], release.exists, timeout=15)
         def acknowledged():
             progress.announce_interrupt()
             print('acknowledged', flush=True)
+        def status():
+            progress.refresh()
+            if interrupted.is_set():
+                raise KeyboardInterrupt
         try:
-            run_file_workers([0], 1, worker, threading.Event(), progress.refresh, on_interrupt=acknowledged)
+            run_file_workers([0], 1, worker, threading.Event(), status, on_interrupt=acknowledged)
         except KeyboardInterrupt:
             print('cleanup complete', flush=True)
             raise SystemExit(130)
     """)
-    process = subprocess.Popen([sys.executable, "-c", script, str(release)], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        assert process.stdin is not None and process.stdout is not None
-        assert process.stdout.readline().rstrip() == b"worker-ready"
-        time.sleep(0.2)  # Let the owner reach its blocking wait before the worker is signalled.
-        started = time.monotonic()
-        process.stdin.write(b"go\n")
-        process.stdin.flush()
-        # Without a wakeup this line only arrives when the worker gives up after 15 s.
-        assert process.stdout.readline().rstrip() == b"acknowledged"
-        assert time.monotonic() - started < 5, "owner waited for the worker instead of the interrupt"
-        release.touch()
-        assert process.stdout.readline().rstrip() == b"cleanup complete"
-        _stdout, stderr = process.communicate(timeout=10)
-        assert process.returncode == 130
-        assert stderr.count(b"**Interrupted. Shutting down") == 1
-    finally:
-        release.touch()
-        process.kill()
-        process.communicate(timeout=10)
+    with CapturedCommand([sys.executable, "-c", script, str(release), str(interrupt),
+                          "enabled" if wakeups else "disabled"]) as child:
+        try:
+            assert child.stdout.get(timeout=30).rstrip() == b"worker-ready"
+            assert child.stdout.get(timeout=30).rstrip() == b"owner-ready"
+            interrupt.touch()
+            # A blocked queue wait fails in five seconds; the worker is still held for fifteen.
+            if wakeups:
+                assert child.stdout.get(timeout=5).rstrip() == b"acknowledged"
+            else:
+                # Negative control: without a wakeup, signal handling alone cannot pass the test.
+                with pytest.raises(queue.Empty):
+                    child.stdout.get(timeout=1)
+            assert child.process.poll() is None, "worker exited before its cleanup was released"
+            release.touch()
+            if not wakeups:
+                assert child.stdout.get(timeout=5).rstrip() == b"acknowledged"
+            assert child.stdout.get(timeout=10).rstrip() == b"cleanup complete"
+            result = child.finish(timeout=10)
+            assert result.returncode == 130
+            assert result.stderr.count(b"**Interrupted. Shutting down") == 1
+        finally:
+            release.touch()
 
 
 def test_interrupt_notice_precedes_worker_shutdown(tmp_path: Path) -> None:

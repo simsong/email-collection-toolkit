@@ -14,6 +14,8 @@ Rust delivery plans and historical package checks are not current acceptance.
   gate Windows payload assembly on native storage checks in the shared workflow.
 - Launch cancellation fixtures directly and observe/clean up their owned process
   references, without looking up a reaped process's PID again.
+- Synchronize rebuild, crash-recovery, interrupt, process-exit, terminal and browser-save
+  tests with real notifications and bounded waits instead of periodic sleeps.
 
 ## 1.0.0a123 — Windows publication with open readers
 

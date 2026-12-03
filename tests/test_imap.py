@@ -32,7 +32,7 @@ from threading import Barrier, Event
 
 import pytest
 
-from mailarchiver.file_events import wait_for_path_state
+from mailarchiver.file_events import wait_for_path_state, wait_process_exit
 from mailarchiver.change_signal import ChangeEvent
 from mailarchiver.__main__ import IngestRequest, run_ingest
 from mailarchiver.application import create_empty_archive
@@ -1323,9 +1323,10 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
     def answer(marker: bytes, value: bytes) -> None:
         nonlocal transcript
         deadline = time.monotonic() + 10
-        while not transcript.endswith(marker) and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.1)[0]:
-                transcript += os.read(master, 65536)
+        while not transcript.endswith(marker):
+            remaining = deadline - time.monotonic()
+            assert remaining > 0 and select.select([master], [], [], remaining)[0], transcript.decode(errors="replace")
+            transcript += os.read(master, 65536)
         assert transcript.endswith(marker), transcript.decode(errors="replace")
         os.write(master, value + b"\n")
 
@@ -1334,15 +1335,26 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
             assert client.append("INBOX", None, None, b"Subject: new archive\r\n\r\ncomplete\r\n")[0] == "OK"
         process = subprocess.Popen([sys.executable, "-c", CLI_DRIVER, "--new", str(archive), "--no-scan"],
             cwd=ROOT, env=environment, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        os.close(slave)
+        slave = -1  # Only the child keeps the terminal open, so its exit produces EOF/EIO.
         answer(b"IMAP server: ", b"localhost")
         answer(b"Port [993]: ", str(account.port).encode())
         answer(b"TLS mode (implicit/starttls) [implicit]: ", b"")
         answer(b"Username: ", b"demouser")
         answer(b"Password or app password (stored in the OS keyring): ", b"demopass")
         deadline = time.monotonic() + 20
-        while process.poll() is None and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.1)[0]:
-                transcript += os.read(master, 65536)
+        while True:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0 and select.select([master], [], [], remaining)[0], transcript.decode(errors="replace")
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno == errno.EIO:  # POSIX PTYs report closed slave descriptors this way.
+                    break
+                raise
+            if not chunk:
+                break
+            transcript += chunk
         assert process.wait(timeout=2) == 0, transcript.decode(errors="replace")
         assert b"demopass" not in transcript
         assert "demopass" not in (archive / "config.yaml").read_text()
@@ -1358,7 +1370,8 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
             process.kill()
             process.wait()
         os.close(master)
-        os.close(slave)
+        if slave >= 0:
+            os.close(slave)
 
 
 @pytest.mark.parametrize(("wire", "expected"), [
@@ -1642,28 +1655,21 @@ def test_scratch_verification_worker_is_owned_and_bounded(imap_archive: Path, tm
 @pytest.mark.skipif(os.name == "nt", reason="POSIX owner-death containment; Windows uses the existing job boundary")
 def test_scratch_owner_death_reaps_utility(tmp_path: Path) -> None:
     """ACQUISITION: the same owned-command boundary used by evaluation reaps an abruptly orphaned child."""
-    from mailarchiver.file_events import process_alive
     marker = tmp_path / "utility.pid"
     utility = "from pathlib import Path; import os; from threading import Event; " + \
-        f"Path({str(marker)!r}).write_text(str(os.getpid())); Event().wait()"
+        f"Path({str(marker)!r}).write_text(str(os.getpid())); Event().wait(60)"
     owner = f"from mailarchiver.owned_command import run_owned_command; run_owned_command({[sys.executable, '-c', utility]!r}, timeout=300)"
     parent = subprocess.Popen([sys.executable, "-c", owner])
-    child_pid = None
     try:
         wait_for_path_state([marker], lambda: marker.exists() and marker.stat().st_size > 0, timeout=10)
         child_pid = int(marker.read_text())
         parent.terminate()
         parent.wait(timeout=10)
-        deadline = time.monotonic() + 10
-        while process_alive(child_pid) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not process_alive(child_pid)
+        wait_process_exit(child_pid, timeout=10)
     finally:
         if parent.poll() is None:
             parent.kill()
             parent.wait(timeout=5)
-        if child_pid is not None and process_alive(child_pid):
-            os.kill(child_pid, signal.SIGKILL)
 
 
 def test_scratch_cycle_never_reuses_old_success_if_status_writes_fail(imap_archive: Path, tmp_path: Path,

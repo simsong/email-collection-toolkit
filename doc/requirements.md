@@ -73,6 +73,10 @@ does not establish that every platform or release gate has passed.
 
 ## Documentation and evidence
 
+Concurrency tests must synchronize with actual readiness and completion events,
+retain bounded failure waits, and preserve durable-state assertions. Elapsed-time
+guesses must not determine whether cancellation or crash checkpoints were reached.
+
 [The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers
 builds, tests and release recipes. Unimplemented work belongs to [plans](plans/README.md);

@@ -57,6 +57,30 @@ test uses the committed, non-sensitive corpus under `e2e_tests/data/source`.
 `make fixture-e2e` regenerates that corpus deterministically after an intentional
 fixture change.
 
+## Synchronizing background work
+
+Tests wait on actual events, task futures, pipe output or native filesystem and
+process-exit notifications. Register the notification before checking state or
+starting work. Use a test-owned progress callback to hold a precise checkpoint
+when testing cancellation; release it in `finally`. The real operation and its
+durable-state assertions must still run. A completed database phase does not
+establish completion of a command that also queues processor replay.
+The rebuild probes run inside the existing owned-command supervisor: its
+30-second operation budget also covers blocked teardown, and a diagnostic alarm
+records thread stacks before the supervisor terminates and reaps descendants.
+
+Readiness waits normally fail after 30 seconds; shorter responsiveness limits
+and explicitly longer end-to-end operation budgets remain separate. Keep one
+monotonic deadline across unrelated notifications. A notification means that
+state may have changed, so inspect the actual result and propagate failures.
+Browser tests await the real bridge reply while Playwright services callbacks;
+blocking its Python thread on an event would prevent that reply from arriving.
+Use `make test PYTEST_ARGS='...selected test paths...'` for focused validation.
+Retain deliberate delays that exercise timeout or slow-worker behavior; do not
+use sleeps to guess when another task has reached a checkpoint.
+The interrupt regression also disables the console wakeup in a disposable child
+to prove that ordinary signal handling cannot satisfy its notification assertion.
+
 ## Archive lifecycle
 
 ### Complete local test directory

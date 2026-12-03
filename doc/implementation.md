@@ -75,6 +75,12 @@ than a second change log. Platform acceptance is stated alongside its evidence.
 
 ## Documentation and evidence
 
+Concurrency tests use task futures, test-owned progress gates and native file or
+process notifications. Readiness waits normally have a 30-second deadline; gates
+are released during cleanup. Rebuild probes use an owned subprocess to bound
+otherwise uninterruptible thread cleanup and record timeout stacks. See
+[test synchronization](END_TO_END_TESTING.md#synchronizing-background-work).
+
 [The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers
 builds, tests and release recipes. Unimplemented work belongs to [plans](plans/README.md);

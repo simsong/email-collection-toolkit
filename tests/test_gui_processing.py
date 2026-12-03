@@ -7,15 +7,15 @@ from email.header import Header
 import os
 import logging
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
-import time
 from threading import Thread, Barrier, Event
 from time import monotonic
 from datetime import UTC, datetime, timedelta
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
@@ -32,6 +32,8 @@ from mailarchiver.archive_config import load_archive_config, save_archive_config
 from mailarchiver.imap_models import ImapAccount
 from mailarchiver.gui_service import describe_message, search_page
 from mailarchiver.owner_rules import OwnerRules
+from mailarchiver.owned_command import run_owned_command
+from mailarchiver.rebuild import RebuildProgress, RebuildResult, rebuild_archive
 from mailarchiver.standalone_verify import verify_archive
 from mailarchiver.writer_lock import ArchiveBusyError, WriterLease
 from tests.test_cli_processing import HEADER, cli
@@ -44,6 +46,7 @@ RAW = HEADER + (b'Content-Type: multipart/mixed; boundary="mix"\r\n\r\n'
     b'--mix\r\nContent-Type: text/plain\r\n\r\nparenttoken\r\n-- \r\nsignature@dept.example.ac.uk\r\nsender@lab.example.ac.uk\r\nsignature@dept.example.ac.uk\r\n'
     b'--mix\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename="child.eml"\r\n\r\n'
     + CHILD + b'\r\n--mix--\r\n')
+REBUILD_TEST_TIMEOUT = 30
 
 
 def build_deferred_archive(root: Path) -> Path:
@@ -73,6 +76,39 @@ def wait_for_import(api: GuiApi) -> None:
     # Callers still assert durable completion, output and application notices.
 
 
+class RebuildCheckpoint:
+    """Observe real progress; optionally hold the first checkpoint until the test releases it."""
+
+    def __init__(self, *, hold: bool = False) -> None:
+        self.entered, self.release = Event(), Event()
+        self.progress: list[RebuildProgress] = []
+        if not hold:
+            self.release.set()
+
+    def __call__(self, archive: Path, *, workers: int, observer: Callable[[RebuildProgress], None],
+                 should_stop: Callable[[], bool], application_version: str) -> RebuildResult:
+        def observe(progress: RebuildProgress) -> None:
+            self.progress.append(progress.model_copy())
+            observer(progress)
+            self.entered.set()
+            assert self.release.wait(30), "test did not release the rebuild checkpoint"
+
+        return rebuild_archive(archive, workers=workers, observer=observe, should_stop=should_stop,
+                               application_version=application_version)
+
+
+def run_rebuild_probe(case: Literal["progress", "cancel"], root: Path) -> None:
+    """Contain the entire real rebuild, including a potentially wedged thread's cleanup."""
+    try:
+        result = run_owned_command([sys.executable, "-m", "tests.rebuild_probe", case, str(root)],
+                                   timeout=REBUILD_TEST_TIMEOUT)
+    except RuntimeError as error:
+        trace = root / "rebuild-timeout.txt"
+        details = trace.read_text(encoding="utf-8") if trace.exists() else "Probe did not initialize."
+        raise AssertionError(f"Rebuild probe failed: {error}\n{details}") from error
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_revalidate_menu_writes_report_and_opens_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """DESKTOP: File > Revalidate Archive validates in the background and opens its HTML report."""
     import mailarchiver.gui_app as gui_app
@@ -100,21 +136,26 @@ def test_revalidate_menu_writes_report_and_opens_it(tmp_path: Path, monkeypatch:
 
 def test_rebuild_databases_swaps_databases_with_byte_progress(tmp_path: Path) -> None:
     """SEARCH: File > Rebuild Databases rebuilds catalog and index into new files, keeps .old, shows bytes."""
+    run_rebuild_probe("progress", tmp_path)
+
+
+def rebuild_progress_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the actual progress/publication assertions under the outer process deadline."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
     assert api.document is not None
     before = {name: (archive / name).stat().st_ino for name in ("archive.sqlite3", "search.sqlite3")}
-    seen: list[dict[str, object]] = []
+    checkpoint = RebuildCheckpoint(hold=True)
+    monkeypatch.setattr("mailarchiver.gui_app.rebuild_archive", checkpoint)
     # The confirmation dialog is native UI; the background work after it is real.
-    worker = Thread(target=app._rebuild_archive, args=(api, api.document, archive))  # pylint: disable=protected-access
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        worker.start()
-        while worker.is_alive():
-            rebuild = api.ingest_overview()["rebuild"]
-            if rebuild is not None:
-                seen.append(rebuild)
-            time.sleep(0.005)
-        worker.join()
+        worker = pool.submit(app._rebuild_archive, api, api.document, archive)
+        assert checkpoint.entered.wait(30), "rebuild did not publish byte progress"
+        status = GuiIngestOverview.model_validate(api.ingest_overview()).rebuild
+        assert status is not None and isinstance(status.total_bytes, int)
+        checkpoint.release.set()
+        worker.result(timeout=30)
         wait_for_import(api)
         assert any("Rebuilt the databases" in notice.message for notice in app.window_notices(None)), \
             [notice.message for notice in app.window_notices(None)]
@@ -123,30 +164,37 @@ def test_rebuild_databases_swaps_databases_with_byte_progress(tmp_path: Path) ->
             assert (archive / f"{name}.old").stat().st_ino == inode
             assert (archive / name).stat().st_ino != inode
         assert not list(archive.glob("*.sqlite3.new.*"))
-        assert all(isinstance(item["total_bytes"], int) for item in seen)
+        assert checkpoint.progress and all(isinstance(item.total_bytes, int) for item in checkpoint.progress)
     finally:
+        checkpoint.release.set()
+        pool.shutdown(wait=True, cancel_futures=True)
         api.close()
         app.shutdown()
 
 
 def test_activity_suspend_and_continue_control_a_rebuild(tmp_path: Path) -> None:
     """DESKTOP: Activity's Suspend stops a running rebuild (databases unchanged); Continue starts it again."""
+    run_rebuild_probe("cancel", tmp_path)
+
+
+def rebuild_cancellation_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the real cancellation/restart assertions with owned process containment."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
     assert api.document is not None
     activity = IngestWindowApi(archive, application=app, document=api.document)
     before = (archive / "archive.sqlite3").read_bytes()
-    worker = Thread(target=app._rebuild_archive, args=(api, api.document, archive))  # pylint: disable=protected-access
+    checkpoint = RebuildCheckpoint(hold=True)
+    monkeypatch.setattr("mailarchiver.gui_app.rebuild_archive", checkpoint)
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        worker.start()
-        deadline = time.monotonic() + 30
-        while not app.rebuild_running(api.document):
-            assert worker.is_alive() and time.monotonic() < deadline, "rebuild did not start"
-            time.sleep(0.001)
+        worker = pool.submit(app._rebuild_archive, api, api.document, archive)
+        assert checkpoint.entered.wait(30), "rebuild did not reach its first progress checkpoint"
         running = GuiIngestHistory.model_validate(activity.history())
         assert running.active and running.stop_label == "Cancel"  # A rebuild cannot resume part-way.
         assert activity.suspend_import()
-        worker.join(60)
+        checkpoint.release.set()
+        worker.result(timeout=30)
         assert not app.rebuild_running(api.document)
         assert (archive / "archive.sqlite3").read_bytes() == before
         stopped = GuiIngestHistory.model_validate(activity.history())
@@ -157,13 +205,15 @@ def test_activity_suspend_and_continue_control_a_rebuild(tmp_path: Path) -> None
         assert activity.resume_import()
         with app._lock:
             rebuild, = (future for future, task in app._tasks.items() if task.name == "Rebuild databases")
-        rebuild.result(timeout=60)  # The command queues processor replay after publishing database completion.
+        rebuild.result(timeout=30)  # The command queues processor replay after publishing database completion.
         wait_for_import(api)
         history = GuiIngestHistory.model_validate(activity.history())
         assert not history.active and history.statuses[0].state == "completed"
         assert (archive / "archive.sqlite3.old").read_bytes() == before
         assert not history.can_resume
     finally:
+        checkpoint.release.set()
+        pool.shutdown(wait=True, cancel_futures=True)
         api.close()
         app.shutdown()
 
