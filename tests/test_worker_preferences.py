@@ -26,6 +26,7 @@ from mailarchiver.ingest_status import read_ingest_history
 from mailarchiver.worker_preferences import WorkerPreferences, WorkerSettings, logical_cpus, validate_workers
 from tests.test_cli_processing import HEADER
 from tests.test_gui_processing import build_deferred_archive, open_headless, wait_for_import
+from tests.deadlines import fail_after
 
 
 @pytest.mark.parametrize("cpus,half", [(1, 1), (2, 1), (5, 2), (16, 8)])
@@ -133,19 +134,19 @@ def test_cli_preferences_and_explicit_overrides_drive_actual_pool(tmp_path: Path
     initialize = ("from mailarchiver.application import ApplicationPreferencesStore,ApplicationPreferences; "
                   "from mailarchiver.worker_preferences import WorkerPreferences; "
                   "ApplicationPreferencesStore().write(ApplicationPreferences(workers=WorkerPreferences(mode='custom',custom_count=1)))")
-    subprocess.run([sys.executable, "-c", initialize], env=environment, check=True, capture_output=True, text=True, timeout=15)
+    subprocess.run([sys.executable, "-c", initialize], env=environment, check=True, capture_output=True, text=True, timeout=fail_after(15))
     source, owner, archive = tmp_path / "mail.eml", tmp_path / "owners.txt", tmp_path / "archive"
     source.write_bytes(HEADER + b"\r\nworkerpreferencetoken\r\n")
     owner.write_text("owner@example.test\n")
     for arguments, count in ((["ingest", "--no-scan", "--owner-names-file", str(owner), "--defer-content", str(source)], 1),
                              (["process", "--workers", "2"], 2)):
         result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), *arguments],
-                                env=environment, capture_output=True, text=True, check=False, timeout=30)
+                                env=environment, capture_output=True, text=True, check=False, timeout=fail_after(30))
         assert result.returncode == 0, result.stdout + result.stderr
         assert read_ingest_history(archive).statuses[0].configured_workers == count
     # Windows must close the rebuilt SQLite handle before replacing the live index.
     refreshed = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "rebuild", "--skip-processors"],
-                               env=environment, capture_output=True, text=True, check=False, timeout=30)
+                               env=environment, capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     assert "Rebuilding databases (1 workers)" in refreshed.stderr
     # An import's obsolete-index repair must also honor the explicit override.
@@ -154,13 +155,13 @@ def test_cli_preferences_and_explicit_overrides_drive_actual_pool(tmp_path: Path
     with closing(sqlite3.connect(archive / "search.sqlite3")) as database, database:
         database.execute("CREATE TABLE message_metadata (sha256 TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL)")
     repaired = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--workers", "2"],
-                              env=environment, capture_output=True, text=True, check=False, timeout=30)
+                              env=environment, capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert repaired.returncode == 0, repaired.stdout + repaired.stderr
     assert "rebuilding obsolete search index:" in repaired.stderr
     assert "Rebuilding search index (2 workers)" in repaired.stderr
     subprocess.run([sys.executable, "-c", "from mailarchiver.application import ApplicationPreferencesStore; "
                     "assert ApplicationPreferencesStore().read().workers.custom_count == 1"],
-                   env=environment, check=True, capture_output=True, text=True, timeout=15)
+                   env=environment, check=True, capture_output=True, text=True, timeout=fail_after(15))
     assert source.read_bytes() == HEADER + b"\r\nworkerpreferencetoken\r\n"
 
 
@@ -170,6 +171,6 @@ def test_cli_over_limit_fails_without_creating_an_archive(tmp_path: Path) -> Non
     over = str(2 * logical_cpus() + 1)
     for module, arguments in (("mailarchiver", ["--archive", str(archive), "process", "--workers", over]),
                               ("mailarchiver.imap_cli", ["--new", str(archive), "--workers", over])):
-        result = subprocess.run([sys.executable, "-m", module, *arguments], capture_output=True, text=True, check=False, timeout=15)
+        result = subprocess.run([sys.executable, "-m", module, *arguments], capture_output=True, text=True, check=False, timeout=fail_after(15))
         assert result.returncode != 0 and "twice the CPU count" in result.stderr
         assert not archive.exists()

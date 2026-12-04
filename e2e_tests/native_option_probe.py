@@ -24,6 +24,7 @@ from mailarchiver.gui_app import (
 )
 from mailarchiver.loopback import LoopbackAssetServer
 from mailarchiver.native_events import ModalObserver, wait_native_state
+from tests.deadlines import fail_after
 
 
 def main() -> None:
@@ -79,7 +80,7 @@ def main() -> None:
             finally:
                 completed.set()
         helper.callAfter(dispatch)
-        assert completed.wait(5)
+        assert completed.wait(fail_after(5))
         assert not failures, failures
 
     def check_modal_close_fallback() -> None:
@@ -87,7 +88,7 @@ def main() -> None:
         assert archive.path is not None
         document = controller.open_document(archive.path)
         search = application.create_search_window(controller.new_search_window(document))
-        assert search.window.events.loaded.wait(10)
+        assert search.window.events.loaded.wait(fail_after(10))
         api = application._setup_api  # pylint: disable=protected-access
         assert api is not None
         api._source = fixture  # pylint: disable=protected-access
@@ -124,7 +125,7 @@ def main() -> None:
 
     def probe() -> None:
         try:
-            assert about.events.loaded.wait(10)
+            assert about.events.loaded.wait(fail_after(10))
             reopen(0)
             assert len(webview.windows) == 1 and not application._setup_visible  # pylint: disable=protected-access
             reopen(appkit.NSEventModifierFlagOption)
@@ -132,7 +133,7 @@ def main() -> None:
             wait_native_state(lambda: len(webview.windows) == 2, "Setup window was not created")
             assert len(webview.windows) == 2
             setup = webview.windows[-1]
-            assert setup.events.loaded.wait(10)
+            assert setup.events.loaded.wait(fail_after(10))
             assert setup.native is not None and setup.native.isVisible()
             setup.hide()
             reopen(appkit.NSEventModifierFlagOption | appkit.NSEventModifierFlagShift)

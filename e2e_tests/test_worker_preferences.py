@@ -23,6 +23,7 @@ from mailarchiver.windows_update_preferences import PAGE, UpdatePreferencesApi
 from mailarchiver.worker_preferences import WorkerPreferences, logical_cpus
 from e2e_tests.test_gui_processing import expose
 from scripts.test_python_reader_native import wait_windows_preferences
+from tests.deadlines import fail_after
 
 
 @pytest.mark.parametrize("override", [None, 2])
@@ -172,7 +173,7 @@ def test_native_worker_preferences(tmp_path: Path, override: bool) -> None:
     executable = development_bundle(tmp_path / "launcher")
     result = subprocess.run([str(executable), str(Path(__file__).with_name("native_worker_preferences_probe.py")),
                              str(tmp_path / "preferences.json"), *(["--workers", "2"] if override else [])],
-                            env=development_environment(), capture_output=True, text=True, timeout=40, check=False)
+                            env=development_environment(), capture_output=True, text=True, timeout=fail_after(40), check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Native worker preferences passed" in result.stdout, result.stdout + result.stderr
 

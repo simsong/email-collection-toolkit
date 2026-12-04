@@ -20,6 +20,7 @@ from mailarchiver.processing.contracts import ProcessingPolicy
 from mailarchiver.processing.production import ProductionPipeline
 from mailarchiver.processing.store import connect
 from mailarchiver.writer_lock import WriterLease
+from tests.deadlines import fail_after
 
 
 def test_processing_initialization_crash_does_not_publish_partial_schema(tmp_path: Path) -> None:
@@ -43,7 +44,7 @@ def observed(*args, **kwargs):
 sqlite3.connect = observed
 connect(Path(sys.argv[1]), create=True, production=True)
 """
-    result = subprocess.run([sys.executable, "-c", code, str(archive)], check=False, timeout=10)
+    result = subprocess.run([sys.executable, "-c", code, str(archive)], check=False, timeout=fail_after(10))
     assert result.returncode == 23
     assert not (archive / "processing.sqlite3").exists()
     assert controller.open_document(archive).path == archive

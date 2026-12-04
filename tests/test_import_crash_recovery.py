@@ -21,6 +21,7 @@ from mailarchiver.standalone_verify import verify_archive
 from mailarchiver.file_events import ProcessActivity
 from mailarchiver.ingest_status import status_directory
 from tests.process_output import CapturedCommand
+from tests.deadlines import fail_after
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 from corpus_verify import verify  # noqa: E402
@@ -52,7 +53,7 @@ def _content_done(archive: Path) -> int:
 
 def _create(archive: Path) -> None:
     subprocess.run([str(BIN / "ect-create"), str(archive), "--owner", "owner@example.test"],
-                   check=True, capture_output=True, timeout=60)
+                   check=True, capture_output=True, timeout=fail_after(60))
 
 
 def _import_command(archive: Path, corpus: Path) -> list[str]:
@@ -61,7 +62,7 @@ def _import_command(archive: Path, corpus: Path) -> list[str]:
 
 
 def _import(archive: Path, corpus: Path) -> None:
-    result = subprocess.run(_import_command(archive, corpus), capture_output=True, text=True, timeout=600)
+    result = subprocess.run(_import_command(archive, corpus), capture_output=True, text=True, timeout=fail_after(600))
     assert result.returncode == 0, result.stderr[-2000:]
 
 
@@ -104,7 +105,7 @@ def test_sigkill_mid_import_then_restart_matches_uninterrupted_import(
         process = child.process
         # Subscribe before inspecting the real committed state; child exit wakes the same wait.
         with ProcessActivity(process, [archive, status_directory(archive)]) as activity:
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + fail_after(30)
             try:
                 while not reached(archive):
                     assert process.poll() is None, f"import finished before reaching the {phase} kill point"
@@ -116,7 +117,7 @@ def test_sigkill_mid_import_then_restart_matches_uninterrupted_import(
                 raise AssertionError(f"import did not reach the {phase} kill point within 30 seconds") from error
             assert process.poll() is None, f"import finished before reaching the {phase} kill point"
             process.kill()
-            assert child.finish(timeout=30).returncode != 0
+            assert child.finish(timeout=fail_after(30)).returncode != 0
     interrupted = _archived(archive)
     assert 0 < interrupted <= len(reference)
     _import(archive, corpus)

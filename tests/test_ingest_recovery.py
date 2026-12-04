@@ -38,6 +38,7 @@ from mailarchiver.standalone_verify import verify_archive
 from tests.test_cli_processing import HEADER, cli, configure, ingest
 from tests.test_processing import plugin
 from tests.test_message import deeply_nested_message, encoded_nested_message
+from tests.deadlines import fail_after
 
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
@@ -90,14 +91,14 @@ def test_archived_failed_message_job_does_not_starve_new_sources(tmp_path: Path,
     source.write_bytes(HEADER.replace(b"<parent@example.test>", b"<new@example.test>") + b"\r\nnewbody\r\n")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest", "--no-scan",
         "--plugin-dir", str(plugins), "--owner-names-file", str(tmp_path / "owners.txt"), str(source)],
-        capture_output=True, text=True, check=False, timeout=60)
+        capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "historical metadata failure" in result.stderr
     # The first failure occurs after publication; the next fresh source must also publish.
     source.write_bytes(HEADER.replace(b"<parent@example.test>", b"<newer@example.test>") + b"\r\nnewerbody\r\n")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest", "--no-scan",
         "--plugin-dir", str(plugins), "--owner-names-file", str(tmp_path / "owners.txt"),
         *(("--defer-content",) if deferred else ()), str(source)],
-        capture_output=True, text=True, check=False, timeout=60)
+        capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "historical metadata failure" in result.stderr
     with sqlite3.connect(archive / "archive.sqlite3") as database:
         assert database.execute("SELECT count(*) FROM messages").fetchone() == (3,)
@@ -117,10 +118,10 @@ def test_deferred_saved_message_replay_honors_explicit_stop(tmp_path: Path) -> N
         "--plugin-dir", str(plugins), "--owner-names-file", str(tmp_path / "owners.txt"), "--defer-content", str(source)]
     stopped = HEADER + b"\r\nstopped\r\n"
     source.write_bytes(stopped)
-    assert subprocess.run(command, capture_output=True, text=True, check=False, timeout=60).returncode != 0
+    assert subprocess.run(command, capture_output=True, text=True, check=False, timeout=fail_after(60)).returncode != 0
     fresh = HEADER + b"\r\nunadmitted\r\n"
     source.write_bytes(fresh)
-    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
+    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "processor requested fail-import" in result.stderr
     with sqlite3.connect(archive / "archive.sqlite3") as database:
         assert database.execute("SELECT count(*) FROM messages").fetchone() == (2,)
@@ -142,7 +143,7 @@ def test_deep_mime_is_preserved_before_bounded_content_failure(tmp_path: Path, q
     owners.write_text("owner@example.test\n")
     archive = tmp_path / "archive"
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest", "--no-scan",
-        "--owner-names-file", str(owners), str(source)], capture_output=True, text=True, check=False, timeout=60)
+        "--owner-names-file", str(owners), str(source)], capture_output=True, text=True, check=False, timeout=fail_after(60))
     if quoted_envelope:
         # The quoted prefix makes the nested content opaque to derived extraction.
         assert result.returncode == 0, result.stderr
@@ -178,7 +179,7 @@ def test_deep_mbcp_envelope_mail_and_following_record_are_preserved(tmp_path: Pa
     owners.write_text("owner@example.test\n")
     archive = tmp_path / "archive"
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest", "--no-scan",
-        "--owner-names-file", str(owners), str(source)], capture_output=True, text=True, check=False, timeout=60)
+        "--owner-names-file", str(owners), str(source)], capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0  # Derived deep-MIME work fails after preservation.
     assert [read_message_bytes(archive, number) for number in (1, 2)] == [raw, healthy]
     assert source.read_bytes() == wire and verify_archive(archive, quiet=True) == []
@@ -202,7 +203,7 @@ def test_encoded_reader_exhaustion_keeps_raw_export_and_existing_search_index(tm
         prepare_search_message(raw, True)
     old_index = (archive / "search.sqlite3").read_bytes()
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "rebuild", "--skip-processors"],
-                            capture_output=True, text=True, check=False, timeout=30)
+                            capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert result.returncode != 0 and "MIME reader" in result.stderr
     assert (archive / "search.sqlite3").read_bytes() == old_index
     assert not list(archive.glob("*.sqlite3.new.*"))
@@ -378,7 +379,7 @@ def test_scan_result_survives_a_post_result_deadline(tmp_path: Path) -> None:
                             message_ref=reference, content_ref=reference, content_type=RAW_MESSAGE, pipeline="ingest")
     request = InvocationRequest(plugin=spec, item=item, configuration=read_plugin_configuration(tmp_path, spec.manifest.kind))
     with ThreadPoolExecutor(max_workers=1) as pool:
-        response = pool.submit(invoke, request, tmp_path).result(timeout=5)
+        response = pool.submit(invoke, request, tmp_path).result(timeout=fail_after(5))
     assert response.timed_out and response.error is not None
     assert response.result is not None and response.result.scan is not None
     assert response.result.scan.status == "infected"
@@ -581,7 +582,7 @@ def test_promotion_retry_after_registry_change_reuses_queued_child(tmp_path: Pat
     manifest.write_text(manifest.read_text().replace('pipeline="ingest"', 'pipeline="content"'))
     archive, source = ingest(tmp_path, parent, "--defer-content", "--plugin-dir", str(custom))
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--phase", "content"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0
     digest = hashlib.sha256(child).hexdigest()
     with sqlite3.connect(archive / "processing.sqlite3") as database:
@@ -613,7 +614,7 @@ def test_mime_retry_after_policy_change_reuses_queued_emission(tmp_path: Path) -
     raw = HEADER + b"Content-Type: text/plain\r\n\r\nordinarysavedtoken\r\n"
     archive, source = ingest(tmp_path, raw, "--defer-content", "--plugin-dir", str(custom))
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--phase", "content"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0
     with sqlite3.connect(archive / "processing.sqlite3") as database:
         queued = database.execute("SELECT job_id FROM jobs WHERE json_extract(item_json,'$.producer')='mime:1'").fetchall()
@@ -638,7 +639,7 @@ def test_pending_ingest_failure_does_not_starve_archived_search_recovery(tmp_pat
     message_id = seed_failed_ingest(archive, pending, reprocess_saved=True)
     (archive / "objects" / message_id).write_bytes(b"damaged retained input")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--phase", "all"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "input digest mismatch" in result.stderr
     with sqlite3.connect(archive / "search.sqlite3") as search:
         assert search.execute("SELECT count(*) FROM message_fts WHERE message_fts MATCH 'archivedsurvivortoken'").fetchone() == (1,)
@@ -674,7 +675,7 @@ def test_failed_archived_extraction_does_not_block_new_mail(tmp_path: Path) -> N
     incoming = tmp_path / "incoming.eml"
     incoming.write_bytes(new_raw)
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest",
-                             "--no-scan", str(incoming)], capture_output=True, text=True, check=False, timeout=60)
+                             "--no-scan", str(incoming)], capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "original content retained" in result.stderr
     with sqlite3.connect(archive / "archive.sqlite3") as catalog:
         assert catalog.execute("SELECT count(*) FROM messages").fetchone() == (2,)
@@ -724,7 +725,7 @@ def test_healthy_archived_content_recovers_past_an_unrelated_failure(tmp_path: P
     configure(archive, "text-index", {"max_text_bytes": 32})
     (archive / "objects" / message_id).write_bytes(b"damaged pending input")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--phase", "all"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "input digest mismatch" in result.stderr
     with sqlite3.connect(archive / "search.sqlite3") as search:
         assert search.execute("SELECT count(*) FROM message_fts WHERE message_fts MATCH 'healthytoken'").fetchone() == (1,)

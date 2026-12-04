@@ -82,6 +82,7 @@ from mailarchiver.mbox import PreservingMbox, add_message
 from mailarchiver.plugin_api import SourceContainerMetadata, SourceRelationship
 from mailarchiver.search import index_message
 from mailarchiver.standalone_verify import semantic_bytes
+from tests.deadlines import fail_after
 
 
 def test_owner_rules_defaults_and_document_edits(tmp_path: Path) -> None:
@@ -746,13 +747,13 @@ def test_result_wait_deadline_reports_failure_and_explicit_retry_can_complete(
     occupied, release = Barrier(executor._max_workers + 1), Event()
 
     def hold() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(5), "Queued-work fixture was not released"
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(5)), "Queued-work fixture was not released"
 
     blockers = [executor.submit(hold) for _ in range(executor._max_workers)]
     request: SuggestionStatus | None = None
     try:
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         if kind == "suggestions":
             request = SuggestionStatus.model_validate(api.suggestions_start("sender"))
             future = api._suggestion_future
@@ -766,8 +767,8 @@ def test_result_wait_deadline_reports_failure_and_explicit_retry_can_complete(
         assert future is not None and not future.done()
         release.set()
         for blocker in blockers:
-            blocker.result(timeout=5)
-        future.result(timeout=5)
+            blocker.result(timeout=fail_after(5))
+        future.result(timeout=fail_after(5))
         if kind == "suggestions":
             assert request is not None
             response = SuggestionStatus.model_validate(api.suggestions_status(request.generation, True))
@@ -813,12 +814,12 @@ def test_preview_futures_ignore_old_archive_and_observe_reader_failures(tmp_path
         api.request_previews([1])
         current_future = next(future for future, request in api._preview_futures.items() if request.archive == second)
         blocker.rollback()
-        assert old_future.result(timeout=5)[0].preview == "The report is ready."
+        assert old_future.result(timeout=fail_after(5))[0].preview == "The report is ready."
         batch = api.take_previews([1])
         assert batch["pending"] and batch["previews"] == [] and batch["error"] is None
         release.set()
-        queued_gate.result(timeout=5)
-        current_future.result(timeout=5)
+        queued_gate.result(timeout=fail_after(5))
+        current_future.result(timeout=fail_after(5))
         assert api.take_previews([1])["previews"] == [{"message_pk": 1, "preview": "New archive preview"}]
         api.invalidate_archive()
         search = second / "search.sqlite3"
@@ -829,14 +830,14 @@ def test_preview_futures_ignore_old_archive_and_observe_reader_failures(tmp_path
             api.request_previews([1])
             failed = next(iter(api._preview_futures))
             with pytest.raises(sqlite3.DatabaseError):
-                failed.result(timeout=5)
+                failed.result(timeout=fail_after(5))
             batch = api.take_previews([1])
             assert not batch["pending"] and batch["previews"] == [] and batch["error"]
         finally:
             search.unlink()
             saved.rename(search)
         api.request_previews([1])
-        next(iter(api._preview_futures)).result(timeout=5)
+        next(iter(api._preview_futures)).result(timeout=fail_after(5))
         assert api.take_previews([1])["error"] is None
     finally:
         release.set()

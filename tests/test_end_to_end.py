@@ -36,6 +36,7 @@ from mailarchiver.mailsearch import read_message_bytes
 from mailarchiver.mbox import MboxLocation, add_message, read_verified_location
 from mailarchiver.source_volume import METADATA_CURRENT_MOUNT_PATH
 from mailarchiver.standalone_verify import semantic_bytes
+from tests.deadlines import fail_after
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
 pytestmark = pytest.mark.slow
@@ -477,14 +478,14 @@ def test_rebuild_interrupt_retains_prior_databases(tmp_path: Path) -> None:
         old_search.close()
 
     with CapturedCommand(python_module("mailarchiver", ["--archive", str(archive), "rebuild"])) as command:
-        safety_notice = command.stderr.get(timeout=20).decode()
+        safety_notice = command.stderr.get(timeout=fail_after(20)).decode()
         assert "Ctrl-C discards the new databases" in safety_notice
-        progress = command.stderr.get(timeout=20).decode()
+        progress = command.stderr.get(timeout=fail_after(20)).decode()
         assert progress.startswith("Copying catalog:")
         assert f"0 B of {formatted_bytes((archive / 'archive.sqlite3').stat().st_size)}" in progress  # bytes, not messages
         assert "ETA calculating" in progress
         command.interrupt()
-        result = command.finish(timeout=20)
+        result = command.finish(timeout=fail_after(20))
     stdout, stderr = result.stdout.decode(), result.stderr.decode()
     assert result.returncode == 130, stdout + stderr
     assert "discarded the incomplete replacement; the existing databases are unchanged" in stderr
@@ -1034,9 +1035,9 @@ def test_interrupt_stops_cleanly(source_mail: tuple[Path, dict[str, bytes]], tmp
     owner_names = Path(__file__).parent / "fixtures" / "owner-names.txt"
     with CapturedCommand(python_module("mailarchiver", ["--archive", str(archive), "ingest",
             "--owner-names-file", str(owner_names), "--clamav", str(source)])) as command:
-        assert command.stderr.get(timeout=20).startswith(b"started:")
+        assert command.stderr.get(timeout=fail_after(20)).startswith(b"started:")
         command.interrupt()
-        result = command.finish(timeout=20)
+        result = command.finish(timeout=fail_after(20))
     stdout, stderr = result.stdout.decode().replace("\r\n", "\n"), result.stderr.decode()
     assert result.returncode == 130, stdout + stderr
     assert "interrupted:" in stderr

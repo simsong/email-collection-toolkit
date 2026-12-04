@@ -728,6 +728,7 @@ test-imap-auth:
 	uv run --locked pytest -q --browser chromium e2e_tests/test_imap_pause.py -k 'password or connection_backoff' $(PYTEST_ARGS)
 
 # Quiet legacy timeout presentation and real pause/Resume traffic-light rendering.
+# MAILARCHIVER_TEST_DEADLINE_SCALE lengthens test failure deadlines on slow hosts (Windows default 3).
 .PHONY: test-timeout-presentation
 test-timeout-presentation: ruff
 	uv run --locked pytest -q tests/test_gui_processing.py tests/test_imap.py::test_network_pause_does_not_hide_finalization_failure $(PYTEST_ARGS)

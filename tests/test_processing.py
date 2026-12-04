@@ -19,6 +19,7 @@ from mailarchiver.processing.api import RAW_MESSAGE, ProcessingObject
 from mailarchiver.processing.registry import fingerprint, load_processors
 from mailarchiver.processing.runtime import dispatch_steps, run
 from mailarchiver.processing.store import connect, report, submit
+from tests.deadlines import fail_after
 
 FIXTURES = Path(__file__).parent / "processing_plugins"
 MESSAGE = Path(__file__).parent / "data/credible_date_with_quoted_body.eml"
@@ -35,7 +36,7 @@ def test_cooperative_stop_retains_returned_invocation_before_resume(tmp_path: Pa
     with connect(archive, create=True) as database:
         submit(database, archive, MESSAGE, fingerprint(plugins))
         with closing(dispatch_steps(database, plugins, cooperative=True, stop_claiming=stop.is_set)) as steps:
-            ready, _pending = wait(next(steps), timeout=5, return_when=FIRST_COMPLETED)
+            ready, _pending = wait(next(steps), timeout=fail_after(5), return_when=FIRST_COMPLETED)
             assert ready
             stop.set()
             with pytest.raises(StopIteration):
@@ -404,15 +405,15 @@ def test_cli_interrupt_exits_host_and_resumes_completed_rank(tmp_path: Path) -> 
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
             marker = archive / "worker-pid"
-            wait_for_path_state([marker], lambda: marker.exists() and bool(marker.read_text()), timeout=15)
+            wait_for_path_state([marker], lambda: marker.exists() and bool(marker.read_text()), timeout=fail_after(15))
             worker_pid = int(marker.read_text())
             assert worker_pid == process.pid  # Plugin runs in its CLI host, not a child Python process.
             process.send_signal(signal.SIGINT)
-            stdout, stderr = process.communicate(timeout=10)
+            stdout, stderr = process.communicate(timeout=fail_after(10))
         finally:
             if process.poll() is None:
                 process.kill()
-                process.communicate(timeout=10)
+                process.communicate(timeout=fail_after(10))
     assert process.returncode == 130
     assert "Traceback" not in stderr
     interrupted = RunReport.model_validate_json(stdout)
@@ -420,7 +421,7 @@ def test_cli_interrupt_exits_host_and_resumes_completed_rank(tmp_path: Path) -> 
     assert interrupted.statistics[1].errors == 1
     with pytest.raises(ProcessLookupError):
         os.kill(worker_pid, 0)
-    resumed = subprocess.run(command, capture_output=True, text=True, check=True, timeout=15)
+    resumed = subprocess.run(command, capture_output=True, text=True, check=True, timeout=fail_after(15))
     result = RunReport.model_validate_json(resumed.stdout)
     assert result.completed == 1 and result.pending == 0 and result.failed == 0
     assert result.statistics[0].invocations == 1

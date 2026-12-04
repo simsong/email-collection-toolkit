@@ -54,6 +54,7 @@ from tests.process_output import CapturedCommand, INTERRUPT_SETUP
 from mailarchiver.scanner import ClamScanner
 from mailarchiver.windows_scanner import ScannerProcess
 from multiprocessing.process import BaseProcess
+from tests.deadlines import fail_after
 
 
 def test_overall_progress_uses_concurrent_source_bytes_for_percentage_and_eta() -> None:
@@ -229,7 +230,7 @@ def test_unchanged_integrity_skip_is_rendered_by_framework(capsys: pytest.Captur
     progress.tty = False
     source = Path("/source/archive.mbox")
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mailfile") as pool:
-        pool.submit(progress.record_unchanged_source, source, "complete SHA-256 matched").result(timeout=5)
+        pool.submit(progress.record_unchanged_source, source, "complete SHA-256 matched").result(timeout=fail_after(5))
 
     progress.finish("completed")
 
@@ -378,18 +379,18 @@ def test_file_worker_pool_runs_no_more_than_requested_mailfiles() -> None:
             active += 1
             maximum_active = max(maximum_active, active)
         started.put(item)
-        assert release.wait(timeout=5)
+        assert release.wait(timeout=fail_after(5))
         with lock:
             active -= 1
 
     with ThreadPoolExecutor(max_workers=1) as scheduler:
         result = scheduler.submit(run_file_workers, range(6), 3, process, stop, lambda: None)
-        first_wave = {started.get(timeout=5) for _ in range(3)}
+        first_wave = {started.get(timeout=fail_after(5)) for _ in range(3)}
         assert started.empty(), "A worker exceeded the held pool capacity"
         assert first_wave == {0, 1, 2}
         assert maximum_active == 3
         release.set()
-        result.result(timeout=5)
+        result.result(timeout=fail_after(5))
 
     assert stop.is_set() is False
     assert sorted([*first_wave, *(started.get_nowait() for _ in range(3))]) == list(range(6))
@@ -412,7 +413,7 @@ def test_framework_enforces_source_plugin_concurrency_by_key() -> None:
             maximum[key] = max(maximum[key], active[key])
             maximum_total = max(maximum_total, sum(active.values()))
         if (key, number) in {("account-a", 0), ("account-b", 0), ("account-b", 1)}:
-            first_wave.wait(timeout=5)
+            first_wave.wait(timeout=fail_after(5))
         with lock:
             active[key] -= 1
 
@@ -506,12 +507,12 @@ def test_interrupt_delivered_to_a_worker_thread_still_wakes_the_owner(tmp_path: 
     with CapturedCommand([sys.executable, "-c", script, str(release), str(interrupt),
                           "enabled" if wakeups else "disabled"]) as child:
         try:
-            assert child.stdout.get(timeout=30).rstrip() == b"worker-ready"
-            assert child.stdout.get(timeout=30).rstrip() == b"owner-ready"
+            assert child.stdout.get(timeout=fail_after(30)).rstrip() == b"worker-ready"
+            assert child.stdout.get(timeout=fail_after(30)).rstrip() == b"owner-ready"
             interrupt.touch()
             # A blocked queue wait fails in five seconds; the worker is still held for fifteen.
             if wakeups:
-                assert child.stdout.get(timeout=5).rstrip() == b"acknowledged"
+                assert child.stdout.get(timeout=fail_after(5)).rstrip() == b"acknowledged"
             else:
                 # Negative control: without a wakeup, signal handling alone cannot pass the test.
                 with pytest.raises(queue.Empty):
@@ -519,9 +520,9 @@ def test_interrupt_delivered_to_a_worker_thread_still_wakes_the_owner(tmp_path: 
             assert child.process.poll() is None, "worker exited before its cleanup was released"
             release.touch()
             if not wakeups:
-                assert child.stdout.get(timeout=5).rstrip() == b"acknowledged"
-            assert child.stdout.get(timeout=10).rstrip() == b"cleanup complete"
-            result = child.finish(timeout=10)
+                assert child.stdout.get(timeout=fail_after(5)).rstrip() == b"acknowledged"
+            assert child.stdout.get(timeout=fail_after(10)).rstrip() == b"cleanup complete"
+            result = child.finish(timeout=fail_after(10))
             assert result.returncode == 130
             assert result.stderr.count(b"**Interrupted. Shutting down") == 1
         finally:
@@ -552,7 +553,7 @@ def test_interrupt_notice_precedes_worker_shutdown(tmp_path: Path) -> None:
     """)
     with CapturedCommand([sys.executable, "-c", script, str(release)]) as child:
         try:
-            assert child.stdout.get(timeout=10).rstrip(b"\r\n") == b"worker-ready"
+            assert child.stdout.get(timeout=fail_after(10)).rstrip(b"\r\n") == b"worker-ready"
             child.interrupt()
             deadline = time.monotonic() + 2
             received = b""
@@ -561,7 +562,7 @@ def test_interrupt_notice_precedes_worker_shutdown(tmp_path: Path) -> None:
                 assert time.monotonic() <= deadline, "no immediate interrupt acknowledgement"
             assert child.process.poll() is None, "worker must still be blocked when the notice arrives"
             release.touch()
-            result = child.finish(timeout=10)
+            result = child.finish(timeout=fail_after(10))
             assert result.returncode == 130
             assert b"cleanup complete" in result.stdout
             assert result.stderr.count(b"**Interrupted. Shutting down") == 1
@@ -851,7 +852,7 @@ def test_status_history_marks_an_abandoned_running_snapshot_stale(tmp_path: Path
     # An old timestamp alone cannot mark this still-running producer stale.
     assert status.effective(started_at + timedelta(days=1)).state == "running"
     with subprocess.Popen([sys.executable, "-c", "pass"]) as producer:
-        producer.wait(timeout=5)
+        producer.wait(timeout=fail_after(5))
     status_file.write(status.model_copy(update={"state": "running", "updated_at": started_at,
                                                "process_id": producer.pid}))
 

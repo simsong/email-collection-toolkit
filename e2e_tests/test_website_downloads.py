@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 import pytest
 
 from scripts.update_site_releases import Asset, PublishedRelease, installer_links
+from tests.deadlines import fail_after
 
 ROOT = Path(__file__).parents[1]
 DOWNLOADS = "https://github.com/simsong/email-collection-toolkit/releases/"
@@ -69,7 +70,7 @@ def download_site(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempP
             yield base_url, releases
         finally:
             server.shutdown()
-            thread.join(timeout=5)
+            thread.join(timeout=fail_after(5))
 
 
 @pytest.mark.parametrize("scripting", [True, False])

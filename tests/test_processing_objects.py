@@ -27,6 +27,7 @@ from mailarchiver.processing.store import connect, snapshot, submit
 from mailarchiver.standalone_verify import verify_archive
 from tests.test_cli_processing import HEADER, cli, ingest
 from tests.test_processing import MESSAGE, plugin
+from tests.deadlines import fail_after
 
 
 def objects(archive: Path) -> set[str]:
@@ -55,7 +56,7 @@ def test_failed_duplicate_ingest_retains_invalid_cached_object(tmp_path: Path) -
     cached = archive / "objects" / hashlib.sha256(raw).hexdigest()
     cached.write_bytes(b"damaged working bytes")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive),
-                             "ingest", "--no-scan", str(source)], capture_output=True, text=True, check=False, timeout=60)
+                             "ingest", "--no-scan", str(source)], capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0
     assert "existing processor object failed SHA-256 verification" in result.stderr
     assert cached.read_bytes() == b"damaged working bytes"
@@ -153,7 +154,7 @@ def test_cleanup_retains_original_if_canonical_copy_is_damaged(tmp_path: Path) -
     path.write_bytes(path.read_bytes().replace(b"originaltoken", b"damaged-token"))
     (archive / "objects" / hashlib.sha256(raw).hexdigest()).write_bytes(raw)
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and 'hash mismatch' in result.stderr
     assert (archive / "objects" / hashlib.sha256(raw).hexdigest()).read_bytes() == raw
 
@@ -167,7 +168,7 @@ def test_reprocessing_missing_objects_rejects_corrupt_canonical_bytes(tmp_path: 
     original_mbox = path.read_bytes()
     path.write_bytes(original_mbox.replace(b"originaltoken", b"damaged-token"))
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--reprocess"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0
     assert 'hash mismatch' in result.stderr
     assert not objects(archive)

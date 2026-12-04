@@ -24,6 +24,7 @@ from mailarchiver.__main__ import IngestInterrupted, IngestRequest, run_ingest
 from mailarchiver.ingest_status import read_ingest_history
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.standalone_verify import verify_archive
+from tests.deadlines import fail_after
 
 GUIDE = """# Synthetic acquisition/processor fixture for bounded Quit tests.
 # Uses only temporary files and loopback HTTP resources.
@@ -146,24 +147,24 @@ entrypoint="plugin:create_plugin"
             (tmp_path / "request.json").write_text(request.model_dump_json())
             with subprocess.Popen([sys.executable, "-m", "tests.quit_probe", "replay", str(tmp_path)]) as child:
                 try:
-                    wait_for_path_state([tmp_path / "entered"], (tmp_path / "entered").exists, timeout=20)
+                    wait_for_path_state([tmp_path / "entered"], (tmp_path / "entered").exists, timeout=fail_after(20))
                     assert (tmp_path / "entered").exists()
                 finally:
                     child.kill()
-                    child.wait(5)
+                    child.wait(fail_after(5))
             (tmp_path / "entered").unlink()
         worker.start()
-        wait_for_path_state([tmp_path / "entered"], (tmp_path / "entered").exists, timeout=15)
+        wait_for_path_state([tmp_path / "entered"], (tmp_path / "entered").exists, timeout=fail_after(15))
         assert worker.is_alive(), errors
         current = read_ingest_history(archive).statuses[0]
         assert current.effective().state == "running"
         stop.set()
         (tmp_path / "stop-requested").touch()
         wait_for_path_state([tmp_path / "checked-after-stop"],
-                            (tmp_path / "checked-after-stop").exists, timeout=5)
+                            (tmp_path / "checked-after-stop").exists, timeout=fail_after(5))
         (tmp_path / "release").touch()
         if worker.ident is not None:
-            worker.join(20)
+            worker.join(fail_after(20))
         assert not worker.is_alive()
         assert len(errors) == 1 and isinstance(errors[0], IngestInterrupted), errors
         assert read_ingest_history(archive).statuses[0].state == "interrupted"
@@ -188,7 +189,7 @@ entrypoint="plugin:create_plugin"
         stop.set()
         (tmp_path / "release").touch()
         if worker.ident is not None:
-            worker.join(20)
+            worker.join(fail_after(20))
         server.shutdown()
         server.server_close()
-        server_thread.join(5)
+        server_thread.join(fail_after(5))

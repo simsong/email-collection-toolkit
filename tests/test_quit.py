@@ -28,6 +28,7 @@ from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.standalone_verify import verify_archive
 from mailarchiver.writer_lock import WriterLease
 from tests.process_output import assert_process_exited
+from tests.deadlines import fail_after
 
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
@@ -41,7 +42,7 @@ def run_quit_probe(root: Path, mode: str) -> float:
             def ready() -> bool:
                 output.seek(0)
                 return "ready\n" in output.read()
-            wait_for_path_state([root / "stdout"], ready, timeout=30)
+            wait_for_path_state([root / "stdout"], ready, timeout=fail_after(30))
             started = monotonic()
             child.wait(timeout=QUIT_TIMEOUT_SECONDS + 4)
             elapsed = monotonic() - started
@@ -52,7 +53,7 @@ def run_quit_probe(root: Path, mode: str) -> float:
         finally:
             if child.poll() is None:
                 child.kill()
-                child.wait(timeout=5)
+                child.wait(timeout=fail_after(5))
 
 
 @pytest.mark.parametrize("mode", ["idle", "setup", "cooperative", "blocked", "writer", "exports", "blocked-exports",

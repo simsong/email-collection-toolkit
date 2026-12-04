@@ -31,6 +31,7 @@ from scripts.update_appcast import AppcastRelease, SignedArchive, append_item
 from scripts.check_appcast import check_appcast
 from mailarchiver.application import ApplicationController, ApplicationPreferencesStore
 from mailarchiver.windows_update_preferences import PAGE, UpdatePreferencesApi, show_windows_update_preferences
+from tests.deadlines import fail_after
 
 
 def test_published_windows_item_reaches_the_authenticated_reader(tmp_path: Path) -> None:
@@ -236,6 +237,6 @@ raise AssertionError('native shutdown callback did not exit')
 '''
     library = Path(__file__).parents[1] / ".tmp/winsparkle/WinSparkle.dll"
     result = subprocess.run([sys.executable, "-c", code, str(tmp_path), str(library), str(already_quitting)],
-                            capture_output=True, text=True, timeout=10, check=False)
+                            capture_output=True, text=True, timeout=fail_after(10), check=False)
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "exited-with-reservation").read_text(encoding="utf-8") == "verified"

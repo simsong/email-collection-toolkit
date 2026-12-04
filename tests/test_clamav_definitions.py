@@ -16,6 +16,7 @@ from mailarchiver.clamav_update import download_definitions, publish_definition_
 from mailarchiver.scanner import ClamScannerStartupError
 from mailarchiver.owned_command import run_owned_command
 from mailarchiver.writer_lock import WriterLease
+from tests.deadlines import fail_after
 
 
 def test_failed_definition_export_preserves_output_and_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -170,7 +171,7 @@ def test_cli_definition_refresh_is_blocked_before_writes_during_install(tmp_path
     try:
         result = subprocess.run([sys.executable, "-m", "mailarchiver.clamav_update", *(["--development"] if development else [])],
                                 env={**os.environ, UPDATE_ENV: str(root)}, capture_output=True, text=True,
-                                check=False, timeout=10)
+                                check=False, timeout=fail_after(10))
         assert result.returncode != 0
         assert "application writer or update installation is active" in result.stderr
         assert not root.exists()
@@ -198,7 +199,7 @@ def test_external_definition_lock_defers_install_and_releases(tmp_path: Path) ->
         assert child.stdin is not None
         child.stdin.write("release\n")
         child.stdin.flush()
-        child.wait(timeout=10)
+        child.wait(timeout=fail_after(10))
     assert child.returncode == 0, child.stderr.read() if child.stderr else ""
     try:
         assert WriterLease.reserve_update()

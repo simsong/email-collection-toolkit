@@ -48,6 +48,7 @@ from mailarchiver.reader_fixture import inventory
 from mailarchiver.processing.store import connect as connect_processing
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.standalone_verify import INSTALLED_NAME
+from tests.deadlines import fail_after
 
 DATA = Path(__file__).parent / "data"
 PROCESSED_MESSAGE_COUNT = 210
@@ -473,7 +474,7 @@ def test_gui_import_uses_typed_ingest_service_without_a_subprocess(tmp_path: Pat
         assert application.start_import(api, [source], owner_names, scan_policy="not-scanned")
         job = document.ingest_job
         if job is not None:
-            assert job.finished.wait(90), "GUI import did not finish"
+            assert job.finished.wait(fail_after(90)), "GUI import did not finish"
         assert document.ingest_job is None
         assert document.path is not None
         database = sqlite3.connect(document.path / "archive.sqlite3")
@@ -507,7 +508,7 @@ def test_gui_import_uses_typed_ingest_service_without_a_subprocess(tmp_path: Pat
             assert exported.read_bytes() == (fixtures / name).read_bytes()
         verified = subprocess.run(
             [sys.executable, "-I", str(document.path / INSTALLED_NAME), str(document.path)],
-            check=False, capture_output=True, text=True, timeout=30,
+            check=False, capture_output=True, text=True, timeout=fail_after(30),
         )
         assert verified.returncode == 0, verified.stdout + verified.stderr
         assert inventory(source) == before
@@ -578,7 +579,7 @@ def terminate_process_group(process: subprocess.Popen[str]) -> tuple[str, str]:
     except ProcessLookupError:
         pass
     try:
-        return process.communicate(timeout=5)
+        return process.communicate(timeout=fail_after(5))
     except subprocess.TimeoutExpired:
         try:
             if sys.platform == "win32":
@@ -601,7 +602,7 @@ def sample_process(process: subprocess.Popen[str], destination: Path) -> None:
             check=False,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=fail_after(10),
         )
     except subprocess.TimeoutExpired as error:
         destination.write_text(f"process sampler timed out: {error}\n", encoding="utf-8")
@@ -640,7 +641,7 @@ def run_native_smoke(native_smoke_archive: Path, tmp_path: Path, *, html_find: b
     )
     timed_out = False
     try:
-        stdout, stderr = tested.communicate(timeout=40)
+        stdout, stderr = tested.communicate(timeout=fail_after(40))
     except subprocess.TimeoutExpired:
         timed_out = True
         sample_process(tested, sample_path)
@@ -686,7 +687,7 @@ def test_native_application_lifecycle(native_smoke_archive: Path, tmp_path: Path
                 PROBE_ARCHIVE_ENV: str(native_smoke_archive),
                 PROBE_PREFERENCES_ENV: str(tmp_path / "preferences.json"),
             },
-            capture_output=True, text=True, timeout=40, check=False,
+            capture_output=True, text=True, timeout=fail_after(40), check=False,
         )
     except subprocess.TimeoutExpired as error:
         pytest.fail(f"Native lifecycle timed out; captured stderr: {error.stderr!r}")
@@ -721,7 +722,7 @@ def test_native_curator_rebuilding(tmp_path: Path) -> None:
         [str(executable), str(Path(__file__).with_name("native_application_probe.py")), "--rebuild-only"],
         env=development_environment() | {PROBE_ARCHIVE_ENV: str(archive),
                                         PROBE_PREFERENCES_ENV: str(tmp_path / "preferences.json")},
-        capture_output=True, text=True, timeout=40, check=False,
+        capture_output=True, text=True, timeout=fail_after(40), check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Curator rebuilding menu passed" in result.stdout

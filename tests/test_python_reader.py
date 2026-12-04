@@ -20,6 +20,7 @@ from mailarchiver.mailbox_tree import FilterSet, FilterSetStore
 from mailarchiver.gui_provenance import attached_messages
 from mailarchiver.gui_service import search_page
 from mailarchiver.processing.store import connect
+from tests.deadlines import fail_after
 
 
 def test_native_bridge_fixture_and_independent_readers(tmp_path: Path) -> None:
@@ -84,7 +85,7 @@ def test_saved_filters_serialize_competing_processes(tmp_path: Path) -> None:
     processes = [subprocess.Popen([sys.executable, "-c", code, str(path), prefix]) for prefix in ("A", "B")]
     try:
         for process in processes:
-            assert process.wait(timeout=30) == 0
+            assert process.wait(timeout=fail_after(30)) == 0
     finally:
         for process in processes:
             if process.poll() is None:

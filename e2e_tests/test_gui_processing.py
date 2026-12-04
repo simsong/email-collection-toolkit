@@ -25,6 +25,7 @@ from tests.test_gui_processing import build_entity_archive, build_phone_archive,
 from tests.test_gui_service import MULTIPART_MESSAGE, add_tree_source, make_gui_archive, malformed_attachment_message
 from tests.test_processing import plugin
 from tests.test_cli_processing import HEADER
+from tests.deadlines import fail_after
 
 
 def test_name_picker_reveals_filtered_company_without_losing_unknown_person(tmp_path: Path,page: Page) -> None:
@@ -133,7 +134,7 @@ def test_import_error_banner_is_private_to_its_search_window(tmp_path: Path, pag
         futures = tuple(app._import_futures)
         assert futures
         for future in futures:
-            future.result(timeout=10)
+            future.result(timeout=fail_after(10))
         for window, api in zip(pages, (owner, sibling, other), strict=True):
             expose(window, api, SEARCH_BRIDGE_METHODS)
             window.goto((GUI_DIRECTORY / "index.html").as_uri() + "?query=subject:Parent")
@@ -295,13 +296,13 @@ def test_ingest_suspend_and_continue_controls_keep_application_open(tmp_path: Pa
     assert IngestWindowApi(archive, application=app, document=api.document).history()["can_resume"]
 
     def block() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(10), "fixture release deadline expired"
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(10)), "fixture release deadline expired"
 
     try:
         for _ in range(8):
             assert app._submit_task("suspend control fixture", block) is not None
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         assert api.resume_processing(False, True)
         assert api.document is not None
         suspended_job = api.document.ingest_job
@@ -317,7 +318,7 @@ def test_ingest_suspend_and_continue_controls_keep_application_open(tmp_path: Pa
         previews.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(previews / "import-suspending.png"), full_page=True)
         release.set()
-        assert suspended_job.finished.wait(10), "Suspended work did not finish"
+        assert suspended_job.finished.wait(fail_after(10)), "Suspended work did not finish"
         notify_status(page)
         expect(page.locator("#resume-import")).to_be_enabled()
         page.locator("#resume-import").click()
@@ -438,7 +439,7 @@ def test_continue_processing_disabled_until_background_work_finishes(tmp_path: P
             return ((archive / "processor-entered").exists() and status is not None and status.state == "running"
                     and (status.processing_active or status.activity_kind == "processing"))
 
-        wait_for_path_state((archive, status_directory(archive)), processing_started, timeout=60)
+        wait_for_path_state((archive, status_directory(archive)), processing_started, timeout=fail_after(60))
         notify_status(page, observer)
         page.reload()
         expect(page.locator("#processing-open")).to_be_disabled()
@@ -460,7 +461,7 @@ def test_continue_processing_disabled_until_background_work_finishes(tmp_path: P
         }""")
         observer.wait_for_function("window.overviewDeliveries.some(item => item.result.active)")
         (archive / "release-processor").touch()
-        assert job.finished.wait(30), "GUI processing did not finish"
+        assert job.finished.wait(fail_after(30)), "GUI processing did not finish"
         notify_status(page)
         expect(page.locator("#processing-open")).to_be_enabled()
         observer.evaluate("() => { window.newerOverview = refreshIngestOverview(); }")
@@ -839,13 +840,13 @@ def test_suggestion_timeout_is_visible_and_requires_an_explicit_retry(
     occupied, release = Barrier(api._suggestion_executor._max_workers + 1), Event()
 
     def hold() -> None:
-        occupied.wait(timeout=10)
-        assert release.wait(10), "Suggestion fixture was not released"
+        occupied.wait(timeout=fail_after(10))
+        assert release.wait(fail_after(10)), "Suggestion fixture was not released"
 
     blockers = [api._suggestion_executor.submit(hold) for _ in range(api._suggestion_executor._max_workers)]
     timeout = gui_module.WORK_RESULT_TIMEOUT_SECONDS
     try:
-        occupied.wait(timeout=10)
+        occupied.wait(timeout=fail_after(10))
         monkeypatch.setattr(gui_module, "WORK_RESULT_TIMEOUT_SECONDS", 0)
         expose(page, api, SEARCH_BRIDGE_METHODS)
         page.goto((GUI_DIRECTORY / "index.html").as_uri())
@@ -865,8 +866,8 @@ def test_suggestion_timeout_is_visible_and_requires_an_explicit_retry(
         assert future is not None and not future.done()
         release.set()
         for blocker in blockers:
-            blocker.result(timeout=5)
-        future.result(timeout=5)
+            blocker.result(timeout=fail_after(5))
+        future.result(timeout=fail_after(5))
         monkeypatch.setattr(gui_module, "WORK_RESULT_TIMEOUT_SECONDS", timeout)
         page.locator("#search").fill("simson ")
         expect(page.locator(".suggestion-option").first).to_contain_text("any:")

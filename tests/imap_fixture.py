@@ -31,6 +31,7 @@ from pymap.imap import IMAPServer
 from pydantic import BaseModel
 
 from mailarchiver.imap_models import ImapAccount
+from tests.deadlines import fail_after
 
 
 class Secret(BaseModel):
@@ -169,7 +170,7 @@ class DisposableImap:
 
     def start(self) -> ImapAccount:
         self.thread.start()
-        self.account = ImapAccount(server="localhost", port=self.port.result(timeout=10),
+        self.account = ImapAccount(server="localhost", port=self.port.result(timeout=fail_after(10)),
                                    username="demouser", tls=self.tls)
         return self.account
 
@@ -187,7 +188,7 @@ class DisposableImap:
     def close(self) -> None:
         self.release_bodies()
         self.stop.set()
-        self.thread.join(timeout=10)
+        self.thread.join(timeout=fail_after(10))
         if self.thread.is_alive():
             raise RuntimeError("disposable IMAP server did not stop")
 

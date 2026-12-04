@@ -17,6 +17,7 @@ import pytest
 from mailarchiver.__main__ import run_file_workers
 from mailarchiver.change_signal import ChangeEvent
 from mailarchiver.future_coordinator import BoundedWorkers, FutureCoordinator, WORKER_NUMBER
+from tests.deadlines import fail_after
 
 
 def test_source_failure_preserves_ready_background_result_and_original_error() -> None:
@@ -31,7 +32,7 @@ def test_source_failure_preserves_ready_background_result_and_original_error() -
         consumed.append(returned.result())
 
     def source(_item: int) -> None:
-        assert started.wait(5)
+        assert started.wait(fail_after(5))
         returned.set_result("checkpoint ready")
         stop.set()
         raise OSError("original source error")
@@ -156,9 +157,9 @@ def test_closing_stream_waits_for_worker_publication_before_source_driver_exits(
     def process(value: int) -> int:
         if value:
             started.set()
-            assert release.wait(5)
+            assert release.wait(fail_after(5))
             return coordinator.call(lambda: value)
-        assert started.wait(5)
+        assert started.wait(fail_after(5))
         return value
 
     with BoundedWorkers(2) as workers, ThreadPoolExecutor(max_workers=1) as sources:
@@ -170,14 +171,14 @@ def test_closing_stream_waits_for_worker_publication_before_source_driver_exits(
 
         future = sources.submit(source)
         try:
-            assert closing.wait(5)
+            assert closing.wait(fail_after(5))
             with pytest.raises(FutureTimeout):
                 future.result(timeout=0.05)
         finally:
             release.set()
-            coordinator.ready.result(timeout=5)
+            coordinator.ready.result(timeout=fail_after(5))
             coordinator.drain()
-        future.result(timeout=5)
+        future.result(timeout=fail_after(5))
 
 
 def test_idle_hook_bounds_the_owner_wait_while_workers_stall() -> None:
@@ -193,7 +194,7 @@ def test_idle_hook_bounds_the_owner_wait_while_workers_stall() -> None:
         return None
 
     def process(_item: int) -> None:
-        assert flushed.wait(5), "owner waited on the stalled worker instead of flushing"
+        assert flushed.wait(fail_after(5)), "owner waited on the stalled worker instead of flushing"
 
     run_file_workers([0], 1, process, Event(), lambda: None, idle=idle)
     assert len(calls) >= 2

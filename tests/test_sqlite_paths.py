@@ -19,6 +19,7 @@ from mailarchiver.reader_fixture import check_reader
 from mailarchiver.__main__ import IngestRequest, run_ingest
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.sqlite_paths import sqlite_uri
+from tests.deadlines import fail_after
 
 
 @pytest.mark.parametrize("path, expected", [
@@ -75,7 +76,7 @@ def test_processing_cli_under_uri_reserved_path(tmp_path: Path) -> None:
     for command in (("process", "--phase", "content"), ("processing-status",), ("identities", "addresses")):
         result = subprocess.run(
             [sys.executable, "-m", "mailarchiver", "--archive", str(archive), *command],
-            capture_output=True, text=True, check=False, timeout=30,
+            capture_output=True, text=True, check=False, timeout=fail_after(30),
         )
         assert result.returncode == 0, result.stderr
     assert {path: path.read_bytes() for path in archive.rglob("*.mbox")} == stored

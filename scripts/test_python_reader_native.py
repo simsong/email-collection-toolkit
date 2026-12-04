@@ -224,10 +224,12 @@ def check_windows_message_commands(application, parent, child, progress: Callabl
         def click() -> None:
             child.native.Activate()
             strips = [control for control in child.native.Controls if isinstance(control, forms.MenuStrip)]
-            item = next(item for strip in strips for heading in strip.Items
-                        if isinstance(heading, forms.ToolStripMenuItem) for item in heading.DropDownItems
-                        if str(item.Text) == label)
-            item.PerformClick()
+            items = [item for strip in strips for heading in strip.Items
+                     if isinstance(heading, forms.ToolStripMenuItem) for item in heading.DropDownItems]
+            matches = [item for item in items if str(item.Text) == label]
+            if len(matches) != 1:
+                raise AssertionError(f"Expected one {label!r} menu command; found {[str(item.Text) for item in items]}")
+            matches[0].PerformClick()
         child.native.Invoke(system.Action(click))
 
     progress("Standalone New Search command")
@@ -245,7 +247,7 @@ def check_windows_message_commands(application, parent, child, progress: Callabl
     if not extra.events.closed.wait(20):
         raise TimeoutError("Standalone New Search did not close")
     progress("Standalone archive default-list command")
-    invoke("Customizable Default Lists…")
+    invoke("Default Lists…")
     document_id = parent.document.descriptor.document_id
     wait_application(application, lambda: document_id in application._default_lists_apis,
                      "Standalone default-list editor was not created")

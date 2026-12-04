@@ -24,12 +24,13 @@ from mailarchiver.archive_config import load_archive_config
 from mailarchiver.application import create_empty_archive
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.mailsearch import read_message_bytes
+from tests.deadlines import fail_after
 
 
 def run(command: str, *arguments: str) -> subprocess.CompletedProcess[str]:
     """Execute the installed console script, retaining real stdout and error behavior."""
     executable = Path(sysconfig.get_path("scripts")) / (command + (".exe" if os.name == "nt" else ""))
-    return subprocess.run([str(executable), *arguments], capture_output=True, text=True, check=False, timeout=60)
+    return subprocess.run([str(executable), *arguments], capture_output=True, text=True, check=False, timeout=fail_after(60))
 
 
 @pytest.mark.parametrize("entry", ["imap", "import", "shortcut", "engine", "imap-module"])
@@ -53,7 +54,7 @@ def test_configuration_failure_prints_repair_message(tmp_path: Path, entry: str)
         module = "mailarchiver" if entry == "engine" else "mailarchiver.imap_cli"
         options = ["ingest", "--no-scan", str(source)] if entry == "engine" else ["--check-credentials"]
         result = subprocess.run([sys.executable, "-m", module, *arguments, *options],
-                                capture_output=True, text=True, check=False, timeout=30)
+                                capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert result.returncode == 1
     assert "imap_sources: expected a list" in result.stderr and "Repair config.yaml" in result.stderr
     for private in ("Traceback", "ValidationError", "input_value", "PRIVATE_CONFIGURATION_VALUE"):

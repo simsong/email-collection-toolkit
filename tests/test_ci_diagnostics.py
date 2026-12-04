@@ -20,6 +20,7 @@ import pytest
 
 from scripts.ci_diagnostics import DiagnosticReport, ProfileSession, phase
 from mailarchiver.storage_sync import replace_file
+from tests.deadlines import fail_after
 
 
 def test_threaded_storage_profile_and_stack_evidence(tmp_path: Path) -> None:
@@ -38,18 +39,18 @@ def test_threaded_storage_profile_and_stack_evidence(tmp_path: Path) -> None:
             database.execute("INSERT INTO measurements VALUES (1)")
             database.commit()
         stored.set()
-        assert release.wait(10), "stack evidence collection did not release the worker"
+        assert release.wait(fail_after(10)), "stack evidence collection did not release the worker"
 
     with session.recording(), phase("durable-storage"):
         worker = Thread(target=durable_write, name="storage-worker")
         worker.start()
         try:
-            assert stored.wait(5), "storage worker did not finish its writes"
+            assert stored.wait(fail_after(5)), "storage worker did not finish its writes"
             sample = session.wait_for_stack_sample(timeout=5)
             assert sample.finished_seconds >= sample.started_seconds and sample.threads >= 2
         finally:
             release.set()
-            worker.join(timeout=5)
+            worker.join(timeout=fail_after(5))
         assert not worker.is_alive()
     report = DiagnosticReport.model_validate_json((session.directory / "report.json").read_text())
     assert report.state == "passed" and report.current_phase is None
@@ -89,7 +90,7 @@ def test_real_pytest_plugin_preserves_outcomes(tmp_path: Path, fail: bool, nativ
     options = ["-o", "faulthandler_timeout=30"] if native_timeout else []
     result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "scripts.ci_diagnostics",
         f"--ci-diagnostics-dir={directory}", "--ci-diagnostics-test=test_synthetic", *options, str(fixture)],
-        capture_output=True, text=True, check=False, timeout=30)
+        capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert result.returncode == (1 if fail or native_timeout else 0), result.stdout + result.stderr
     if native_timeout:
         assert "cannot run with native timed traceback dumps" in result.stdout + result.stderr
@@ -149,20 +150,20 @@ def test_late_worker_preserves_final_failure(tmp_path: Path) -> None:
     def unfinished() -> None:
         with phase("unfinished"):
             entered.set()
-            assert release.wait(5)
+            assert release.wait(fail_after(5))
 
     worker = Thread(target=unfinished)
     try:
         with pytest.raises(AssertionError, match="deliberate"), session.recording():
             worker.start()
-            assert entered.wait(5)
+            assert entered.wait(fail_after(5))
             raise AssertionError("deliberate failure while worker lives")
         final = (session.directory / "report.json").read_bytes()
         assert DiagnosticReport.model_validate_json(final).state == "failed"
     finally:
         release.set()
         if worker.ident is not None:
-            worker.join(timeout=5)
+            worker.join(timeout=fail_after(5))
     assert not worker.is_alive()
     assert (session.directory / "report.json").read_bytes() == final
 
@@ -201,7 +202,7 @@ def test_independently_profiled_worker_keeps_its_hook(tmp_path: Path) -> None:
         try:
             ready.set()
             while not stop.is_set():
-                assert probe.wait(5), "profiler ownership probe was not released"
+                assert probe.wait(fail_after(5)), "profiler ownership probe was not released"
                 if stop.is_set():
                     break
                 probe.clear()
@@ -213,18 +214,18 @@ def test_independently_profiled_worker_keeps_its_hook(tmp_path: Path) -> None:
     worker = Thread(target=owned_worker)
     worker.start()
     try:
-        assert ready.wait(5)
+        assert ready.wait(fail_after(5))
         with ProfileSession(tmp_path, "external-owner").recording():
             probe.set()
-            assert checked.wait(5)
+            assert checked.wait(fail_after(5))
             checked.clear()
         probe.set()
-        assert checked.wait(5)
+        assert checked.wait(fail_after(5))
         assert observed == [True, True]
     finally:
         stop.set()
         probe.set()
-        worker.join(timeout=5)
+        worker.join(timeout=fail_after(5))
     assert not worker.is_alive()
 
 
@@ -271,7 +272,7 @@ assert not receiver.is_alive()
 (root / 'external-watchdog.txt').write_bytes(b''.join(lines))
 '''
     result = subprocess.run([sys.executable, "-c", code, str(tmp_path)],
-                            capture_output=True, text=True, check=False, timeout=15)
+                            capture_output=True, text=True, check=False, timeout=fail_after(15))
     assert result.returncode == 0, result.stdout + result.stderr
 
 

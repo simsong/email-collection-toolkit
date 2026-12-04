@@ -19,6 +19,12 @@ Rust delivery plans and historical package checks are not current acceptance.
 - Allow 30 seconds for the IMAP concurrency checkpoint that includes ClamAV startup.
 - Make dragging diagnostics on macOS and Windows opt-in with `TEST_DRAGGING=1`
   for bug reports; normal CI/release builds record skipped gesture coverage.
+- Correct the Windows native acceptance check for the Help menu's "Default Lists…"
+  command (renamed in 1.0.0a104), and report the available commands when one is missing.
+- Scale test failure deadlines by `MAILARCHIVER_TEST_DEADLINE_SCALE` (default 3 on
+  Windows), including Playwright assertions; waits stay event-driven.
+- Run every Windows test step after a successful payload build so one CI run reports
+  all Windows failures, and build/test the Windows payload for `[full-ci]` commits.
 
 ## 1.0.0a123 — Windows publication with open readers
 

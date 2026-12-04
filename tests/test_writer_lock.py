@@ -13,6 +13,7 @@ import pytest
 
 from mailarchiver.catalog import create_catalog, create_search
 from mailarchiver.writer_lock import ArchiveBusyError, WriterLease
+from tests.deadlines import fail_after
 
 
 def acquire(archive: Path, operation_id: str) -> WriterLease:
@@ -50,7 +51,7 @@ def test_writer_lease_excludes_another_process_and_reports_holder(tmp_path: Path
         assert child.stdin is not None
         child.stdin.write("release\n")
         child.stdin.flush()
-        child.wait(timeout=10)
+        child.wait(timeout=fail_after(10))
     assert child.returncode == 0, child.stderr.read() if child.stderr else ""
 
 
@@ -94,7 +95,7 @@ def test_writer_lease_releases_after_forced_process_death(tmp_path: Path) -> Non
     assert child.stdout is not None
     assert child.stdout.readline().strip() == "locked"
     child.kill()
-    child.wait(timeout=10)
+    child.wait(timeout=fail_after(10))
 
     assert WriterLease.reserve_update()
     WriterLease.cancel_update()
@@ -126,7 +127,7 @@ def test_update_reservation_waits_for_external_writer_and_blocks_external_creati
         assert child.stdin is not None
         child.stdin.write("release\n")
         child.stdin.flush()
-        child.wait(timeout=10)
+        child.wait(timeout=fail_after(10))
     assert child.returncode == 0, child.stderr.read() if child.stderr else ""
     assert not WriterLease.writers_active()
     assert WriterLease.reserve_update()
@@ -141,7 +142,7 @@ def test_update_reservation_waits_for_external_writer_and_blocks_external_creati
     )
     try:
         result = subprocess.run([sys.executable, "-c", creator, str(blocked)],
-                                capture_output=True, text=True, check=False, timeout=10)
+                                capture_output=True, text=True, check=False, timeout=fail_after(10))
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "blocked"
         assert not blocked.exists()

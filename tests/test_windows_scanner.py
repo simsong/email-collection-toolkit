@@ -23,6 +23,7 @@ import pytest
 from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.clamav_update import EICAR
 from mailarchiver.scanner import ClamScanner, scanner_availability
+from tests.deadlines import fail_after
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows DLL load-order regression")
 
@@ -70,16 +71,16 @@ def test_windows_scanner_exits_after_abrupt_owner_death(tmp_path: Path) -> None:
     native.CloseHandle.argtypes = [w.HANDLE]
     worker_handle = None
     try:
-        wait_for_path_state([marker], lambda: marker.exists() and bool(marker.read_text()), timeout=45)
+        wait_for_path_state([marker], lambda: marker.exists() and bool(marker.read_text()), timeout=fail_after(45))
         assert marker.exists(), "Scanner owner did not finish startup"
         worker_handle = native.OpenProcess(0x100000, False, int(marker.read_text()))
         assert worker_handle
         owner.kill()
-        owner.wait(timeout=5)
+        owner.wait(timeout=fail_after(5))
         assert native.WaitForSingleObject(worker_handle, 5000) == 0
     finally:
         if owner.poll() is None:
             owner.kill()
-            owner.wait(timeout=5)
+            owner.wait(timeout=fail_after(5))
         if worker_handle:
             native.CloseHandle(worker_handle)
