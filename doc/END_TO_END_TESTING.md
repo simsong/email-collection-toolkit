@@ -309,9 +309,18 @@ pending-find assertions while avoiding checks against unfinished or detached UI.
 
 ### Finder file export regression
 
+Dragging diagnostics have the `dragging` pytest marker and are skipped unless
+`TEST_DRAGGING=1`. Leave this variable unset in ordinary CI, candidate and release
+builds on both macOS and Windows. Enable it only to reproduce a dragging bug
+report, for example `make test-file-drag TEST_DRAGGING=1` on macOS or
+`make test-python-reader-native TEST_DRAGGING=1` on Windows. The native probe
+prints an explicit skip and records `dragging: "skipped"` when disabled; this
+does not claim native gesture acceptance. Browser tests that combine gestures
+with other checks retain a non-dragging variant in normal CI.
+
 `make test-file-drag` verifies exact message export bytes, export-token lifetime
 including concurrent close/preparation, isolation from same-name attachments and
-later exports, and rejection of arbitrary pathname/URL text. On macOS it also exercises both
+later exports, and rejection of arbitrary pathname/URL text. With `TEST_DRAGGING=1`, macOS also exercises both
 WebKit adapter paths with real Cocoa pasteboards and dragging-item writers,
 requiring exactly one explicitly written item type, `public.file-url`, and
 rejecting link and plain-text flavors. Cocoa-generated compatibility aliases
@@ -322,7 +331,7 @@ Only the final interactive AppKit drag session is replaced in that test. These
 checks do not simulate a Finder drop. The browser acceptance driver separately
 checks that result rows and the icon well share the same prepared export token
 for single messages and modifier-selected multiple messages, with copy-only
-transfers and stale transfer data cleared. A desktop acceptance check must drag
+transfers and stale transfer data cleared. To reproduce a dragging bug, a desktop check must drag
 from both sources onto Finder or the Desktop and compare the resulting `.eml`
 bytes with the verified export; repeat for a multi-selection ZIP and confirm no
 `.fileloc` is created.

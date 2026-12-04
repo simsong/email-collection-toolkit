@@ -68,6 +68,7 @@ test-ci-diagnostics: ruff
 test-python-preservation:
 	uv run --locked pytest -q tests/test_mboxrd.py tests/test_publication.py tests/test_sources.py tests/test_mbox_framing.py
 
+# TEST_DRAGGING=1 opts into native pointer dragging only to reproduce a bug report; normally unset.
 test-python-reader-native:
 	uv run --locked python scripts/test_python_reader_native.py $(ARGS)
 
@@ -925,6 +926,7 @@ test-native-setup:
 	MAILARCHIVER_NATIVE_SETUP_E2E=1 uv run pytest -q e2e_tests/test_startup.py -k native
 
 .PHONY: test-file-drag
+# TEST_DRAGGING=1 additionally runs native macOS dragging diagnostics; normally unset.
 test-file-drag:
 	uv run --locked pytest -q tests/test_file_drag.py
 

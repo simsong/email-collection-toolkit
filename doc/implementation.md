@@ -80,6 +80,9 @@ process notifications. Readiness waits normally have a 30-second deadline; gates
 are released during cleanup. Rebuild probes use an owned subprocess to bound
 otherwise uninterruptible thread cleanup and record timeout stacks. See
 [test synchronization](END_TO_END_TESTING.md#synchronizing-background-work).
+The `dragging` pytest marker and native Windows probe require `TEST_DRAGGING=1`.
+Normal runs skip gesture diagnostics and retain export/fixity checks; the native
+report records dragging separately. See [dragging diagnostics](END_TO_END_TESTING.md#finder-file-export-regression).
 
 [The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers

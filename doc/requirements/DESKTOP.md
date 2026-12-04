@@ -744,6 +744,9 @@ Windows accepts only a registered export token owned by that viewer, never an
 arbitrary path, and uses copy-only native OLE transfer. An active Windows drag
 retains its export until completion even if the viewer or its parent closes. Other backends
 without a native adapter hide and reject this drag control.
+Dragging tests on both platforms are bug-report diagnostics: require
+`TEST_DRAGGING=1`, leave it unset in CI and releases, and report skipped coverage.
+Ordinary validation retains exact export bytes, ownership and lifetime checks.
 The result table must finish initializing before startup clears or populates it.
 Queued clicks must not select rows discarded by a subsequent search.
 Message headers remain selectable text. Printing prints the displayed headers

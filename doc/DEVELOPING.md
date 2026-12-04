@@ -298,6 +298,7 @@ environment variables. Legacy `MAILARCHIVER_CLAMD*` variables are unused.
 | `CI_DIAGNOSTICS`, `CI_DIAGNOSTICS_DIRECTORY` | Opt-in synthetic writer/OST test profiles (`1` enables); output directory, default `dist/ci-diagnostics` |
 | `MAILARCHIVER_PST_ACTIVITY_FILE` | Host-owned, newly created eight-byte PST work-counter snapshot; separates extraction liveness from batched diagnostic history |
 | `MAILARCHIVER_NATIVE_APPLICATION_E2E`, `MAILARCHIVER_NATIVE_GUI_E2E` | Opt into visible native tests; focus/menu acceptance requires an unlocked desktop |
+| `TEST_DRAGGING` | Set to exactly `1` only to reproduce a dragging bug report; enables marked browser/macOS adapter tests and Windows native OLE dragging. Leave unset for ordinary CI, candidate and release builds |
 | `GITHUB_ENV`, `RUNNER_TEMP` | GitHub Actions environment handoff file and temporary area |
 | `GITHUB_REPOSITORY`, `GH_TOKEN`, `GITHUB_REF_NAME` | Release repository, API authorization, and tag being validated |
 | `SIGNING_IDENTITY` | Local macOS Developer ID signing identity |

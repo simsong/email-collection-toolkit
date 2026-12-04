@@ -91,6 +91,7 @@ addopts = "-ra"
 pythonpath = ["."]
 markers = [
     "slow: real-service or whole-archive tests excluded from the quick CI tier (make test-quick)",
+    "dragging: bug-report-only dragging checks; require TEST_DRAGGING=1 on macOS and Windows",
 ]
 
 [tool.pylint."messages control"]

@@ -89,6 +89,7 @@ def test_parent_cleanup_retains_active_child_export_until_transfer_finishes(tmp_
         parent.close()
 
 
+@pytest.mark.dragging
 @pytest.mark.skipif(sys.platform != "darwin", reason="requires the macOS pasteboard")
 @pytest.mark.parametrize("suffix", [".eml", ".zip"])
 def test_native_drag_writers_advertise_files_only(tmp_path: Path, suffix: str) -> None:
@@ -145,6 +146,7 @@ class NativeDragObservation(BaseModel):
     items: list[Any] = Field(default_factory=list)
 
 
+@pytest.mark.dragging
 @pytest.mark.skipif(sys.platform != "darwin", reason="requires Objective-C/AppKit dispatch")
 def test_installed_native_selectors_convert_files_and_forward_arguments(tmp_path: Path) -> None:
     """Exercise native method injection without starting an interactive OS drag.

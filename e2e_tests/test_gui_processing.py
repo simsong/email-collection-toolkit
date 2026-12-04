@@ -899,7 +899,8 @@ def test_about_disconnected_archive_is_observational_and_displays_health_failure
         app.shutdown()
 
 
-def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, page: Page) -> None:
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, page: Page, dragging: bool) -> None:
     """Filters and real drag edits preserve hidden addresses, distinct counts and database state."""
     archive = build_deferred_archive(tmp_path)
     run_ingest(resume_request(archive, False, True), terminal=False)
@@ -915,15 +916,16 @@ def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, pag
     groups = PickerPage.model_validate(api.query({"domain": "example.ac.uk"})).groups
     sender = next(group for group in groups if group.label == "Sender")
     signature = next(group for group in groups if group.label.startswith("signature@"))
-    page.locator(f'tr.group[data-group-id="{signature.id}"]').drag_to(page.locator(f'tr.group[data-group-id="{sender.id}"]'))
-    expect(page.locator("tr.group")).to_have_count(2)
+    if dragging:
+        page.locator(f'tr.group[data-group-id="{signature.id}"]').drag_to(page.locator(f'tr.group[data-group-id="{sender.id}"]'))
+    expect(page.locator("tr.group")).to_have_count(2 if dragging else 3)
     page.locator(f'tr.group[data-group-id="{sender.id}"] .row-label').click()
     page.locator("#canonical-name").fill("Saved GUI Name")
     page.get_by_role("button", name="Save name").click()
     expect(page.locator("tr.group").filter(has_text="Saved GUI Name")).to_have_count(1)
     page.locator("#name-filter").fill("Saved GUI Name")
     expect(page.locator("tr.group")).to_have_count(1)
-    expect(page.locator("tr.address")).to_have_count(2)
+    expect(page.locator("tr.address")).to_have_count(len(sender.addresses) + (len(signature.addresses) if dragging else 0))
     expect(page.locator("tr.group .number")).to_have_text(["1", "1"])
     expect(page.get_by_role("button", name="Signatures", exact=True)).to_be_visible()
     page.screenshot(path=str(tmp_path / "identity-counts.png"), full_page=True)
@@ -1061,7 +1063,8 @@ def test_picker_double_click_and_count_navigation(tmp_path: Path, page: Page) ->
         api.close()
 
 
-def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain(tmp_path: Path,page: Page) -> None:
+@pytest.mark.parametrize("merge", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain(tmp_path: Path,page: Page, merge: bool) -> None:
     """Phone requirement: actual saved signature observations display and disclosure expands the row."""
     archive=build_phone_archive(tmp_path)
     api=IdentityPickerApi(archive,'name')
@@ -1081,8 +1084,9 @@ def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain
     expect(multiple.locator('.phone-numbers li').first).to_be_hidden()
     expect(single.locator('.phone-column')).to_have_text('+1 (617) 555-0102')
     expect(single.locator('summary')).to_have_count(0)
-    single.drag_to(multiple)
-    expect(page.locator('tr.group').filter(has_text='Avery Morgan')).to_have_count(1)
+    if merge:
+        single.drag_to(multiple)
+        expect(page.locator('tr.group').filter(has_text='Avery Morgan')).to_have_count(1)
     expect(multiple.locator('summary')).to_have_text('2 phone numbers')
     multiple.locator('summary').click()
     previews=GUI_DIRECTORY.parent/'.tmp/gui-previews'

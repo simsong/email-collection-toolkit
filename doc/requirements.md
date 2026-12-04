@@ -76,6 +76,9 @@ does not establish that every platform or release gate has passed.
 Concurrency tests must synchronize with actual readiness and completion events,
 retain bounded failure waits, and preserve durable-state assertions. Elapsed-time
 guesses must not determine whether cancellation or crash checkpoints were reached.
+Dragging diagnostics on macOS and Windows require `TEST_DRAGGING=1` and run only
+for bug-report reproduction. Normal CI and releases leave it unset and report
+omitted gesture coverage as skipped; deterministic export/fixity checks remain required.
 
 [The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers

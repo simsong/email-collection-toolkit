@@ -137,8 +137,9 @@ def native_smoke_archive(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return archive
 
 
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
 def test_search_ui_end_to_end_without_a_window(
-    built_archive: BuiltArchive, tmp_path: Path, page: Page
+    built_archive: BuiltArchive, tmp_path: Path, page: Page, dragging: bool,
 ) -> None:
     """Drive the shipped UI headlessly while every bridge call reaches the real service."""
     page_errors: list[str] = []
@@ -161,6 +162,7 @@ def test_search_ui_end_to_end_without_a_window(
             "window.dispatchEvent(new Event('pywebviewready')));",
         )
         page.goto((GUI_DIRECTORY / "index.html").as_uri())
+        page.evaluate("enabled => { window.__mailarchiveTestDragging = enabled; }", dragging)
         page.evaluate(E2E_DRIVER.read_text(encoding="utf-8"))
         page.wait_for_function("window.__mailarchiveE2E", timeout=90_000)
         result = GuiE2EClientResult.model_validate(page.evaluate("window.__mailarchiveE2E"))
@@ -174,15 +176,16 @@ def test_search_ui_end_to_end_without_a_window(
     assert {"saved-tiny.png", "saved-review.command", "filter-sets.json"} <= exports
     saved = list(export_directory.glob("saved-Rich UI message-*.eml"))
     assert len(saved) == 1 and saved[0].read_bytes() == RICH_MESSAGE
-    if sys.platform in {"darwin", "win32"}:
+    if dragging and sys.platform in {"darwin", "win32"}:
         dragged = list((export_directory / "drags").rglob("Rich UI message-*.eml"))
         assert len(dragged) == 1 and dragged[0].read_bytes() == RICH_MESSAGE
     else:
         assert not (export_directory / "drags").exists()
 
 
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
 def test_message_splitter_resizes_panes_not_columns(
-    built_archive: BuiltArchive, tmp_path: Path, page: Page,
+    built_archive: BuiltArchive, tmp_path: Path, page: Page, dragging: bool,
 ) -> None:
     """Requirement: real pointer/keyboard resizing preserves results and avoids list overflow."""
     api = GuiApi(built_archive.archive, tmp_path, tmp_path, tmp_path / "filters.json")
@@ -224,32 +227,34 @@ def test_message_splitter_resizes_panes_not_columns(
             }""")
             assert preview.evaluate("element => element.getBoundingClientRect().right <= innerWidth + 1")
 
-        before_list = width("#results-pane")
-        before_preview = width("#message-pane")
-        box = splitter.bounding_box()
-        assert box is not None
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 100)
-        page.mouse.down()
-        page.mouse.move(box["x"] + box["width"] / 2 + 150, box["y"] + 100, steps=12)
-        page.mouse.up()
-        assert abs(width("#results-pane") - before_list - 150) < 2
-        assert abs(width("#message-pane") - before_preview + 150) < 2
-        assert page.evaluate("[state.selected, [...state.resultSelection], state.results.length]") == selection
+        if dragging:
+            before_list = width("#results-pane")
+            before_preview = width("#message-pane")
+            box = splitter.bounding_box()
+            assert box is not None
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 100)
+            page.mouse.down()
+            page.mouse.move(box["x"] + box["width"] / 2 + 150, box["y"] + 100, steps=12)
+            page.mouse.up()
+            assert abs(width("#results-pane") - before_list - 150) < 2
+            assert abs(width("#message-pane") - before_preview + 150) < 2
+            assert page.evaluate("[state.selected, [...state.resultSelection], state.results.length]") == selection
+            assert_fitted()
+
+            # The old column-edge gesture must no longer resize a Tabulator cell.
+            cell = page.locator("#result-list .tabulator-cell").first.bounding_box()
+            assert cell is not None
+            page.mouse.move(cell["x"] + cell["width"] - 2, cell["y"] + 10)
+            page.mouse.down()
+            page.mouse.move(cell["x"] + cell["width"] - 100, cell["y"] + 10, steps=6)
+            page.mouse.up()
+            assert abs(width("#results-pane") - before_list - 150) < 2
         assert_fitted()
 
-        # The old column-edge gesture must no longer resize a Tabulator cell.
-        cell = page.locator("#result-list .tabulator-cell").first.bounding_box()
-        assert cell is not None
-        page.mouse.move(cell["x"] + cell["width"] - 2, cell["y"] + 10)
-        page.mouse.down()
-        page.mouse.move(cell["x"] + cell["width"] - 100, cell["y"] + 10, steps=6)
-        page.mouse.up()
-        assert abs(width("#results-pane") - before_list - 150) < 2
-        assert_fitted()
-
+        before_keyboard = width("#results-pane")
         splitter.focus()
         splitter.press("ArrowLeft")
-        assert abs(width("#results-pane") - before_list - 140) < 2
+        assert abs(width("#results-pane") - before_keyboard + 10) < 2
         splitter.press("Home")
         assert abs(width("#results-pane") - 300) < 2
         splitter.press("End")

@@ -17,6 +17,8 @@ Rust delivery plans and historical package checks are not current acceptance.
 - Synchronize rebuild, crash-recovery, interrupt, process-exit, terminal and browser-save
   tests with real notifications and bounded waits instead of periodic sleeps.
 - Allow 30 seconds for the IMAP concurrency checkpoint that includes ClamAV startup.
+- Make dragging diagnostics on macOS and Windows opt-in with `TEST_DRAGGING=1`
+  for bug reports; normal CI/release builds record skipped gesture coverage.
 
 ## 1.0.0a123 — Windows publication with open readers
 

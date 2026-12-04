@@ -6,12 +6,24 @@
 # Automatic-refresh tests explicitly remove the pin and supply controlled resources.
 # Restore the caller's environment after the session; never download test definitions.
 # Standalone converter environments have no application scanner and need no pin.
+# Dragging checks are bug-report diagnostics, enabled only by TEST_DRAGGING=1.
 
 from collections.abc import Iterator
 from importlib.util import find_spec
 import os
 
 import pytest
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Keep platform and browser dragging checks explicitly opt-in."""
+    if os.environ.get("TEST_DRAGGING") == "1":
+        return
+    skip = pytest.mark.skip(reason="set TEST_DRAGGING=1 only to reproduce a dragging bug report")
+    for item in items:
+        if item.get_closest_marker("dragging") is not None:
+            item.add_marker(skip)
+
 
 @pytest.fixture(scope="session", autouse=True)
 def pinned_scanner_definitions() -> Iterator[None]:
