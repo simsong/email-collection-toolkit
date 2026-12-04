@@ -5,6 +5,8 @@
 // Invoke the real accessible menu action, preserving the application's quit path.
 // Installation acceptance still requires the launched process to exit afterwards.
 // This helper neither sends a forced close nor terminates an application process.
+// MSAA calls can fail transiently (E_FAIL) while a menu opens or the window starts
+// closing, so a COM failure before Quit is invoked only means "not ready yet".
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -75,8 +77,17 @@ public static class ECTNativeMenu {
 
     public static void WaitAndInvokeQuit(int pid, IntPtr window, int timeoutMilliseconds) {
         bool opened = false;
+        bool invoked = false;
         using (Process process = Process.GetProcessById(pid)) {
-            Until(process, delegate { return TryQuit(window, ref opened); }, timeoutMilliseconds);
+            Until(process, delegate {
+                try {
+                    return TryQuit(window, ref opened, ref invoked);
+                } catch (COMException) {
+                    // Once Quit was invoked the menu may vanish mid-call; the caller
+                    // still requires the process to exit. Before that, keep waiting.
+                    return invoked;
+                }
+            }, timeoutMilliseconds);
         }
     }
     private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
@@ -105,10 +116,11 @@ public static class ECTNativeMenu {
 
     public static bool InvokeQuit(IntPtr window) {
         bool opened = false;
-        return TryQuit(window, ref opened);
+        bool invoked = false;
+        return TryQuit(window, ref opened, ref invoked);
     }
 
-    private static bool TryQuit(IntPtr window, ref bool opened) {
+    private static bool TryQuit(IntPtr window, ref bool opened, ref bool invoked) {
         IAccessible file = null;
         EnumChildWindows(window, delegate(IntPtr child, IntPtr unused) {
             Guid interfaceId = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
@@ -116,7 +128,12 @@ public static class ECTNativeMenu {
             if (AccessibleObjectFromWindow(child, 0xFFFFFFFC, ref interfaceId, out accessible) != 0) return true;
             IAccessible menu = accessible as IAccessible;
             // ROLE_SYSTEM_MENUBAR excludes message HTML and unrelated controls.
-            if (menu != null && Convert.ToInt32(menu.get_accRole(0)) == 2) file = Child(menu, "File");
+            // Never let a COM failure unwind through the native enumeration callback.
+            try {
+                if (menu != null && Convert.ToInt32(menu.get_accRole(0)) == 2) file = Child(menu, "File");
+            } catch (COMException) {
+                return true;
+            }
             return file == null;
         }, IntPtr.Zero);
         if (file == null) return false;
@@ -126,6 +143,7 @@ public static class ECTNativeMenu {
         }
         IAccessible quit = Child(file, "Quit");
         if (quit == null) return false;
+        invoked = true;
         quit.accDoDefaultAction(0);
         return true;
     }
