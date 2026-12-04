@@ -47,7 +47,8 @@ RAW = HEADER + (b'Content-Type: multipart/mixed; boundary="mix"\r\n\r\n'
     b'--mix\r\nContent-Type: text/plain\r\n\r\nparenttoken\r\n-- \r\nsignature@dept.example.ac.uk\r\nsender@lab.example.ac.uk\r\nsignature@dept.example.ac.uk\r\n'
     b'--mix\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename="child.eml"\r\n\r\n'
     + CHILD + b'\r\n--mix--\r\n')
-REBUILD_TEST_TIMEOUT = 30
+# Covers fixture import, the whole rebuild and teardown in a child process; scaled for slow hosts.
+REBUILD_TEST_TIMEOUT = fail_after(30)
 
 
 def build_deferred_archive(root: Path) -> Path:
