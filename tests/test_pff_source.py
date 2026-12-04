@@ -71,7 +71,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
         expired.set()
         stop_fixture()
 
-    watchdog = Timer(10, contain_failure)
+    watchdog = Timer(fail_after(10), contain_failure)
     producer.write_text(
         "# Run a real silent extraction fixture until its owner cancels.\n"
         "# Publish readiness once, before waiting on an actual flag.\n"
@@ -136,7 +136,7 @@ def test_failed_activity_initialization_kills_and_reaps_owned_importer(
             if child.poll() is None:
                 child.kill()
 
-    watchdog = Timer(5, contain_failure)
+    watchdog = Timer(fail_after(5), contain_failure)
 
     def unavailable(child: subprocess.Popen[bytes], _paths: object, _cancellation: object = None) -> None:
         # Only native resource acquisition is faulted; execution and cleanup remain real.
