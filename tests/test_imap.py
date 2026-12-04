@@ -1859,7 +1859,8 @@ def test_concurrent_saved_fail_import_stops_imap_while_peer_finishes(imap_archiv
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(run_ingest, request, terminal=False)
         try:
-            wait_for_path_state([imap_archive], lambda: (imap_archive / "peer-entered").exists(), timeout=10)
+            # Reaching this checkpoint includes starting ClamAV and loading its definitions.
+            wait_for_path_state([imap_archive], lambda: (imap_archive / "peer-entered").exists(), timeout=30)
             assert imap_inbox.fetch_paused.wait(10)
             (imap_archive / "accept-stop").touch()
             wait_for_path_state([imap_archive / "status"],

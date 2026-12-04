@@ -16,6 +16,7 @@ Rust delivery plans and historical package checks are not current acceptance.
   references, without looking up a reaped process's PID again.
 - Synchronize rebuild, crash-recovery, interrupt, process-exit, terminal and browser-save
   tests with real notifications and bounded waits instead of periodic sleeps.
+- Allow 30 seconds for the IMAP concurrency checkpoint that includes ClamAV startup.
 
 ## 1.0.0a123 — Windows publication with open readers
 
