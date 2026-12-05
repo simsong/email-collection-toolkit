@@ -75,6 +75,15 @@ than a second change log. Platform acceptance is stated alongside its evidence.
 
 ## Documentation and evidence
 
+Concurrency tests use task futures, test-owned progress gates and native file or
+process notifications. Readiness waits normally have a 30-second deadline; gates
+are released during cleanup. Rebuild probes use an owned subprocess to bound
+otherwise uninterruptible thread cleanup and record timeout stacks. See
+[test synchronization](END_TO_END_TESTING.md#synchronizing-background-work).
+The `dragging` pytest marker and native Windows probe require `TEST_DRAGGING=1`.
+Normal runs skip gesture diagnostics and retain export/fixity checks; the native
+report records dragging separately. See [dragging diagnostics](END_TO_END_TESTING.md#finder-file-export-regression).
+
 [The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers
 builds, tests and release recipes. Unimplemented work belongs to [plans](plans/README.md);
@@ -85,3 +94,12 @@ through the real authorized execution path and report the tested revision,
 platform and remaining limits. [The toolkit audit](TOOLKIT_AUDIT.md),
 [threading review](THREADING.md) and [timing audit](TIMING_AUDIT.md) retain their
 review scopes and evidence; they are not blanket acceptance claims.
+
+`make test-storage-durability` runs native and Windows-targeted type checks and
+the full-flush/fallback and shared-reader publication tests. `durable_sync`
+explicitly excludes Windows before referencing the POSIX-only `fcntl.fcntl`
+function. Archive and standalone integrity publication share the Windows rename
+helper described in [Archive](implementation/ARCHIVE.md#writer-lock).
+Its packet tests verify UTF-16 byte lengths and terminator ownership. The shared
+Windows installer workflow runs this target before payload assembly for candidate,
+manual and tag callers, failing assembly if storage acceptance fails.

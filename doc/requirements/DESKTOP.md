@@ -408,7 +408,7 @@ Continue or the next completed import writes current manifests. Do not quit or c
 settings even if suspension precedes processing initialization, so reopening
 the archive can continue. Resume must preserve bytes and source idempotence.
 Network-interrupted IMAP runs display **paused** with a pause symbol and a
-**Resume** button. Explain that the network must be available before resuming;
+**Continue** button. Explain that the network must be available before continuing;
 do not display a failure traceback or error notice for this expected interruption.
 On macOS, one source picker accepts files and directories together with an
 **Import** action, without a preliminary source-type question. Its title names
@@ -744,6 +744,9 @@ Windows accepts only a registered export token owned by that viewer, never an
 arbitrary path, and uses copy-only native OLE transfer. An active Windows drag
 retains its export until completion even if the viewer or its parent closes. Other backends
 without a native adapter hide and reject this drag control.
+Dragging tests on both platforms are bug-report diagnostics: require
+`TEST_DRAGGING=1`, leave it unset in CI and releases, and report skipped coverage.
+Ordinary validation retains exact export bytes, ownership and lifetime checks.
 The result table must finish initializing before startup clears or populates it.
 Queued clicks must not select rows discarded by a subsequent search.
 Message headers remain selectable text. Printing prints the displayed headers

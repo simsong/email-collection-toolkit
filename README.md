@@ -145,6 +145,10 @@ See [Command line](https://simsong.github.io/email-collection-toolkit/command-li
   testing, and publishing. The [documentation index](doc/README.md) covers how
   the archive works inside.
 
+Dragging diagnostics are disabled by default on macOS and Windows. Set
+`TEST_DRAGGING=1` only when reproducing a dragging bug report; see
+[test diagnostics](doc/END_TO_END_TESTING.md#finder-file-export-regression).
+
 ## Community
 
 - **[ect-announce](https://groups.google.com/g/ect-announce)**: low-traffic

@@ -28,6 +28,7 @@ from mailarchiver.__main__ import IngestInterrupted, IngestRequest, run_ingest
 from mailarchiver.ingest_status import read_ingest_history
 from mailarchiver.standalone_verify import verify_archive
 from tests.test_processing import plugin
+from tests.deadlines import fail_after
 
 
 def make_archive(path: Path) -> Path:
@@ -83,7 +84,7 @@ def test_gui_stop_keeps_partial_import_and_reimport_has_no_duplicates(tmp_path: 
     worker.start()
     count = 0
     try:
-        wait_for_path_state([archive / "processor-held"], (archive / "processor-held").exists, timeout=20)
+        wait_for_path_state([archive / "processor-held"], (archive / "processor-held").exists, timeout=fail_after(20))
         from contextlib import closing
         with closing(sqlite3.connect(archive / "archive.sqlite3")) as catalog:
             count = catalog.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
@@ -91,7 +92,7 @@ def test_gui_stop_keeps_partial_import_and_reimport_has_no_duplicates(tmp_path: 
     finally:
         stop.set()
         (archive / "release-test-processor").touch()
-        worker.join(timeout=30)
+        worker.join(timeout=fail_after(30))
     if errors and not isinstance(errors[0], IngestInterrupted):
         raise errors[0]
     assert not worker.is_alive() and count > 0, errors

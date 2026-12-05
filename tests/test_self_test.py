@@ -13,6 +13,7 @@ from threading import Event, Thread
 import pytest
 
 from mailarchiver.self_test import pending_gui_workers
+from tests.deadlines import fail_after
 
 
 def _exercise_shutdown(blocked: bool) -> None:
@@ -45,11 +46,11 @@ def test_gui_shutdown_isolated_from_suite_executor(blocked: bool) -> None:
         process = get_context("spawn").Process(target=_exercise_shutdown, args=(blocked,))
         process.start()
         try:
-            process.join(timeout=10)
+            process.join(timeout=fail_after(10))
             assert not process.is_alive(), "shutdown scenario did not exit within its process budget"
             assert process.exitcode == 0
         finally:
             if process.is_alive():
                 process.terminate()
-                process.join(timeout=5)
+                process.join(timeout=fail_after(5))
             process.close()

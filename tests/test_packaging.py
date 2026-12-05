@@ -20,6 +20,7 @@ from mailarchiver.clamav_definitions import updater_path
 from mailarchiver.clamav_update import write_freshclam_config
 from mailarchiver.self_test import SelfTestReport
 from mailarchiver.standalone_verify import verify_archive
+from tests.deadlines import fail_after
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -96,7 +97,7 @@ def test_freshclam_uses_explicit_app_relative_configuration(tmp_path: Path) -> N
     write_freshclam_config(config, certs, checks=0)
     assert f"CVDCertsDirectory {certs}\n" in config.read_text()
     result = subprocess.run([str(updater), "--version", f"--config-file={config}"],
-                            capture_output=True, text=True, check=False, timeout=20)
+                            capture_output=True, text=True, check=False, timeout=fail_after(20))
     assert result.returncode == 0, result.stderr
 
 
@@ -170,7 +171,7 @@ def test_headless_self_test_without_scanner_or_display(tmp_path: Path) -> None:
     report_path = tmp_path / "report.json"
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/desktop_entry.py"), "--self-test", "--report", str(report_path)],
-        cwd=tmp_path, capture_output=True, text=True, check=False, timeout=30,
+        cwd=tmp_path, capture_output=True, text=True, check=False, timeout=fail_after(30),
         env={**os.environ, "DISPLAY": "", "MAIL_ARCHIVE_DIR": str(tmp_path / "must-not-exist")},
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -191,7 +192,7 @@ def test_scanner_failure_never_silently_imports_unscanned(tmp_path: Path, scan_f
     archive = tmp_path / "test.mailarchive"
     command = [sys.executable, str(ROOT / "scripts/desktop_entry.py"), "--cli", "--archive", str(archive),
                "ingest", str(source), "--owner-names-file", str(owners)]
-    accepted = subprocess.run(command + [scan_flag], env=environment, capture_output=True, check=False, timeout=30)
+    accepted = subprocess.run(command + [scan_flag], env=environment, capture_output=True, check=False, timeout=fail_after(30))
     assert accepted.returncode == 0, accepted.stdout + accepted.stderr
     assert (b"ClamAV startup failed:" if scan_flag == "--clamav" else b"NOT scanned") in accepted.stderr
     assert read_ingest_history(archive).statuses[0].scan_policy == ("clamav" if scan_flag == "--clamav" else "not-scanned")
@@ -435,11 +436,11 @@ def test_cached_clamav_runtime_requires_verified_bytes(tmp_path: Path, changed: 
     source = source.replace(checksum_line, f"$checksum = '{hashlib.sha256(cache.read_bytes()).hexdigest()}'")
     script.write_text(source, encoding="utf-8")
     command = ["pwsh", "-NoProfile", "-File", str(script)]
-    subprocess.run(command, check=True, capture_output=True, timeout=30)
-    subprocess.run(command, check=True, capture_output=True, timeout=30)
+    subprocess.run(command, check=True, capture_output=True, timeout=fail_after(30))
+    subprocess.run(command, check=True, capture_output=True, timeout=fail_after(30))
     target = cache if changed == "archive" else tmp_path / ".tmp/clamav-x64" / changed
     target.write_bytes(b"tampered fixture")
-    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=fail_after(30))
     assert result.returncode != 0
     assert any(message in result.stderr for message in (
         "differs from verified archive", "Unexpected cached runtime file", "pinned upstream SHA-256"))

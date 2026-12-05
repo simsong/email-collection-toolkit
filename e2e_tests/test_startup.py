@@ -12,6 +12,7 @@ import pytest
 
 from mailarchiver.gui_app import GUI_DIRECTORY
 from mailarchiver.loopback import LoopbackAssetServer
+from tests.deadlines import fail_after
 
 
 def test_setup_steps_fit_in_window(page: Page) -> None:
@@ -46,7 +47,7 @@ def test_native_setup_import(tmp_path: Path, action: str) -> None:
         result = subprocess.run(
             [sys.executable, "-m", "e2e_tests.native_setup_probe"],
             env=os.environ | {"MAILARCHIVER_SETUP_FIXTURE": str(tmp_path), "MAILARCHIVER_SETUP_ACTION": action},
-            capture_output=True, text=True, timeout=120, check=False,
+            capture_output=True, text=True, timeout=fail_after(120), check=False,
         )
     except subprocess.TimeoutExpired as error:
         pytest.fail(f"Native setup timed out: {(error.stderr or b'').decode(errors='replace')}")
@@ -63,7 +64,7 @@ def test_native_option_startup_and_reopen(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-m", "e2e_tests.native_option_probe"],
         env=os.environ | {"MAILARCHIVER_SETUP_FIXTURE": str(tmp_path)},
-        capture_output=True, text=True, timeout=60, check=False,
+        capture_output=True, text=True, timeout=fail_after(60), check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Native Option startup and reopen passed" in result.stdout

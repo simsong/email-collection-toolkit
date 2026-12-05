@@ -505,7 +505,7 @@ wheels = [
 
 [[package]]
 name = "mailarchiver"
-version = "1.0.0a121"
+version = "1.0.0a124"
 source = { editable = "../../" }
 dependencies = [
     { name = "beautifulsoup4" },

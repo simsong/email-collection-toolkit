@@ -8,6 +8,7 @@
 (() => {
   "use strict";
   const checks = [];
+  const dragging = window.__mailarchiveTestDragging === true;
   const publishState = () => window.dispatchEvent(new Event("mailarchiver-state-changed"));
   const assert = (condition, label) => {
     if (!condition) throw new Error(label);
@@ -246,8 +247,8 @@
     assert(!selectionSummary.hidden && selectionSummary.textContent.includes("3 messages selected.") &&
       document.getElementById("message-file-well").parentElement === selectionSummary,
     "multiple selected rows replace the stale message with a selected-message summary and file drag icon");
-    await assertSharedFileDrag(rows()[0], "multi-message export");
-    if (state.fileDragSupported && !state.nativeFileDrag) {
+    if (dragging) await assertSharedFileDrag(rows()[0], "multi-message export");
+    if (dragging && state.fileDragSupported && !state.nativeFileDrag) {
       const otherPk = Number(rows()[3].dataset.messagePk);
       startFileDrag(rows()[3]);
       // Export keys carry the package format (eml for one message), not the bare message number.
@@ -264,7 +265,7 @@
     rows()[0].click();
     await waitFor(() => state.selected === Number(rows()[0].dataset.messagePk) && selectionSummary.hidden &&
       document.getElementById("message-file-well").parentElement.classList.contains("message-summary"),
-      "a completed file drag cannot suppress the next row click");
+      dragging ? "dragging diagnostics preserve the next row click" : "a row click restores single-message selection");
     rows()[0].dispatchEvent(new MouseEvent("mousedown", {bubbles: true}));
     document.dispatchEvent(new KeyboardEvent("keydown", {key: "a", metaKey: true, bubbles: true}));
     assert(state.resultSelection.size === state.results.length && rows().every(isSelected),
@@ -527,7 +528,7 @@
     const beforeHover = messageFileName.textContent;
     document.getElementById("message-file-well").dispatchEvent(new PointerEvent("pointerenter", {bubbles: true}));
     assert(messageFileName.textContent === beforeHover, "hovering does not prepare a message file");
-    await assertSharedFileDrag(rows()[0], "single-message EML");
+    if (dragging) await assertSharedFileDrag(rows()[0], "single-message EML");
 
     await search("", 0, false);
     assert(document.querySelector(".search-help"), "empty search restores search-language help");

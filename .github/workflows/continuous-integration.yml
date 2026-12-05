@@ -5,6 +5,8 @@ name: Continuous integration
 # Ordinary pushes run the quick tier (`make check-quick-tests`: everything except
 # tests marked `slow`). The full suite (`make check-tests`) runs for `[full-ci]` or
 # `[release-ci]` commits and for a manual "Run workflow" with full selected.
+# The full tier also builds and tests the test-signed Windows payload, so Windows
+# regressions surface before a release candidate rather than only at tag time.
 on:
   push:
     branches:
@@ -34,6 +36,19 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/release-candidate.yml
+    secrets: inherit
+
+  windows-full:
+    # Release candidates already run this workflow with public signing.
+    if: >-
+      !contains(github.event.head_commit.message, '[release-ci]') &&
+      ((github.event_name == 'workflow_dispatch' && inputs.full) || contains(github.event.head_commit.message, '[full-ci]'))
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/windows-msix.yml
+    with:
+      public_signing: false
     secrets: inherit
 
   ci-gate:

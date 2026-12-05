@@ -31,6 +31,7 @@ from mailarchiver.mbox import PendingPublication, journal_publication
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.owned_command import run_owned_command
 from mailarchiver.writer_lock import WriterLease
+from tests.deadlines import fail_after
 
 
 def start_job(app: PyWebViewApplication, root: Path, number: int, blocked: bool) -> None:
@@ -68,7 +69,7 @@ def start_job(app: PyWebViewApplication, root: Path, number: int, blocked: bool)
                 file_existed=False, message_id="incomplete@example.test", sha256=hashlib.sha256(raw).hexdigest()))
             destination.write_bytes(b"From sender@example.test Mon Jan  1 00:00:00 2024\n" + raw[:20])
         entered.set()
-        assert job.stop.wait(20)
+        assert job.stop.wait(fail_after(20))
         (root / f"stopped-{number}").touch()
         if blocked:
             Event().wait()
@@ -79,7 +80,7 @@ def start_job(app: PyWebViewApplication, root: Path, number: int, blocked: bool)
     worker = app._submit_task("Quit fixture import", work)
     assert worker is not None
     app._import_futures.add(worker)
-    assert entered.wait(10)
+    assert entered.wait(fail_after(10))
 
 
 def main() -> None:
@@ -129,11 +130,11 @@ def main() -> None:
         def save() -> None:
             with app.writer_activity():
                 entered.set()
-                assert app.quit_requested.wait(5), "Quit was not requested while the writer was active"
+                assert app.quit_requested.wait(fail_after(5)), "Quit was not requested while the writer was active"
                 (root / "saved").write_text("completed")
 
         Thread(target=save, daemon=True).start()
-        assert entered.wait(5)
+        assert entered.wait(fail_after(5))
     if mode in {"lock", "controller-lock", "document-lock", "setup-lock"}:
         locked = Event()
         held_lock = app._lock if mode in {"lock", "setup-lock"} else controller._lock
@@ -146,7 +147,7 @@ def main() -> None:
                 Event().wait()
 
         Thread(target=hold_application_lock, daemon=True).start()
-        assert locked.wait(5)
+        assert locked.wait(fail_after(5))
         assert not app.prepare_quit()
         if mode not in {"lock", "setup-lock"}:
             assert app.has_active_ingest(), "unknown state must still require confirmation"
@@ -161,7 +162,7 @@ def main() -> None:
         def delayed_save(options: DocumentOptions, rules: OwnerRules, lease: WriterLease,
                          revision: str | None = None) -> OwnerRulesState:
             saving.set()
-            if not release.wait(5):
+            if not release.wait(fail_after(5)):
                 raise TimeoutError("Quit did not release the settings fixture")
             return original_save(options, rules, lease, revision)
 
@@ -178,11 +179,11 @@ def main() -> None:
                 startup_finished.set()
 
         def finish_settings() -> None:
-            assert app.quit_requested.wait(5), "Quit was not requested during startup"
+            assert app.quit_requested.wait(fail_after(5)), "Quit was not requested during startup"
             release.set()
 
         Thread(target=start_import, daemon=True).start()
-        assert saving.wait(5), "real settings save did not start"
+        assert saving.wait(fail_after(5)), "real settings save did not start"
         Thread(target=finish_settings, daemon=True).start()
     if mode == "definitions":
         def update_definitions() -> None:
@@ -193,7 +194,7 @@ def main() -> None:
                     str(root / "updater-pid")], timeout=60)
 
         Thread(target=update_definitions, daemon=True).start()
-        wait_for_path_state([root / "updater-pid"], lambda: (root / "updater-pid").exists(), timeout=5)
+        wait_for_path_state([root / "updater-pid"], lambda: (root / "updater-pid").exists(), timeout=fail_after(5))
         assert (root / "updater-pid").exists()
     if mode == "scanner":
         if sys.platform == "win32":
@@ -237,7 +238,7 @@ def main() -> None:
 
         def native_quit() -> None:
             for native_window in tuple(webview.windows):
-                assert native_window.events.loaded.wait(15)
+                assert native_window.events.loaded.wait(fail_after(15))
             # Await actual status operations instead of guessing when a polling timer fires.
             for native_window in tuple(webview.windows):
                 done, results = Event(), []
@@ -248,7 +249,7 @@ def main() -> None:
 
                 expression = "refreshHistory().then(() => true)" if " — Activity — " in native_window.title else "refresh().then(() => true)"
                 native_window.evaluate_js(expression, callback=received)
-                assert done.wait(10) and results == [True], "Native status read did not finish"
+                assert done.wait(fail_after(10)) and results == [True], "Native status read did not finish"
             if mode == "native-overlay":
                 # Keep the real Quit waiter alive until both webviews paint.
                 with app.writer_activity():

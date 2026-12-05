@@ -25,6 +25,7 @@ from mailarchiver.scanner import scanner_availability
 from mailarchiver.writer_lock import WriterLease
 
 from e2e_tests.native_application_probe import evaluate_async
+from tests.deadlines import fail_after
 
 
 class ObservedSetupApplication(PyWebViewApplication):
@@ -80,7 +81,7 @@ class ObservedSetupApplication(PyWebViewApplication):
             finally:
                 inspected.set()
         import_module("PyObjCTools.AppHelper").callAfter(inspect)
-        assert inspected.wait(5), "Cancel menu inspection timed out"
+        assert inspected.wait(fail_after(5)), "Cancel menu inspection timed out"
 
 
 def main() -> None:
@@ -182,7 +183,7 @@ def main() -> None:
         app_helper.callAfter(focus)
         wait_native_state(lambda: setup.native is not None and setup.native.isKeyWindow(), "Setup did not receive native focus")
         app_helper.callAfter(inspect)
-        assert inspected.wait(5)
+        assert inspected.wait(fail_after(5))
         assert not errors, errors
 
     def click(identifier: str) -> None:
@@ -192,7 +193,7 @@ def main() -> None:
     def probe() -> None:
         nonlocal race_job, race_worker, preferences_before_cancel
         try:
-            assert setup.events.loaded.wait(10)
+            assert setup.events.loaded.wait(fail_after(10))
             assert setup.evaluate_js("Object.keys(window.pywebview.api).sort()") == ["cancel", "choose_destination", "choose_source", "start_import"]
             evaluate_async(setup, "initialize(); Promise.resolve(true)")
             assert setup.evaluate_js("document.getElementById('start-import').disabled")
@@ -235,7 +236,7 @@ def main() -> None:
                     document = controller.create_document(fixture / "Other archive.mailarchive")
                     session = controller.new_search_window(document)
                     search = application.create_search_window(session)
-                    assert search.window.events.loaded.wait(10)
+                    assert search.window.events.loaded.wait(fail_after(10))
                     application.show_setup()
                     preferences_before_cancel = controller.preferences_store.path.read_bytes()
                     assert document.path is not None
@@ -249,7 +250,7 @@ def main() -> None:
                             with application._lock:  # pylint: disable=protected-access
                                 controller.begin_ingest(document.descriptor.document_id, job, lease)
                             registered.set()
-                            assert job.stop.wait(15), "Quit never stopped the competing import"
+                            assert job.stop.wait(fail_after(15)), "Quit never stopped the competing import"
                             assert lease.acquired, "Writer lease released before stop/checkpoint"
                         except Exception:  # pylint: disable=broad-exception-caught
                             errors.append(traceback.format_exc())
@@ -265,7 +266,7 @@ def main() -> None:
                     def publish_job() -> None:
                         assert race_worker is not None
                         race_worker.start()
-                        assert registered.wait(5), "Competing job did not register"
+                        assert registered.wait(fail_after(5)), "Competing job did not register"
                     application.before_quit = publish_job
 
                     def confirm_quit(timer) -> None:
@@ -280,7 +281,7 @@ def main() -> None:
                     app_helper.callAfter(schedule_quit_confirmation)
                 application.observe_cancel = not quit_race
                 click("cancel")
-                assert application.exit_requested.wait(10), "Cancel did not request process exit"
+                assert application.exit_requested.wait(fail_after(10)), "Cancel did not request process exit"
                 if not quit_race:
                     assert application.cancel_menu_states == [False, True], application.cancel_menu_states
                     assert not application.cancel_menu_errors, application.cancel_menu_errors
@@ -333,20 +334,20 @@ def main() -> None:
                 ModalObserver(confirm, errors)
             app_helper.callAfter(schedule_confirmation)
             click("start-import")
-            assert confirmed.wait(10)
+            assert confirmed.wait(fail_after(10))
             assert not errors, errors
             native_setup = setup.native
             assert native_setup is not None and not native_setup.isVisible()
             assert setup.evaluate_js("document.getElementById('source-path').value") == ""
             assert setup.evaluate_js("document.getElementById('destination-path').value") == ""
             ingest = next(window for window in webview.windows if " — Activity — " in window.title)
-            assert ingest.events.loaded.wait(10)
+            assert ingest.events.loaded.wait(fail_after(10))
             wait_for_path_state([destination / "status"], lambda: (
                 bool(read_ingest_history(destination).statuses) and
-                read_ingest_history(destination).statuses[0].state == "completed"), timeout=70)
+                read_ingest_history(destination).statuses[0].state == "completed"), timeout=fail_after(70))
             for doc in controller.documents():
                 if doc.ingest_job is not None:
-                    assert doc.ingest_job.finished.wait(10), "Import owner did not finish"
+                    assert doc.ingest_job.finished.wait(fail_after(10)), "Import owner did not finish"
             history = read_ingest_history(destination)
             assert history.statuses[0].state == "completed", history
             with sqlite3.connect(destination / "archive.sqlite3") as catalog:
@@ -364,7 +365,7 @@ def main() -> None:
             if race_job is not None:
                 race_job.stop.set()
             if race_worker is not None and race_worker.ident is not None:
-                race_worker.join(10)
+                race_worker.join(fail_after(10))
                 assert not race_worker.is_alive()
             application.shutdown()
             for window in tuple(webview.windows):

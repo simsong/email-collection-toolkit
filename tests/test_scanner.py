@@ -26,6 +26,7 @@ from mailarchiver.libclamav import load_library
 from mailarchiver.processing.contracts import ScanFailure
 from mailarchiver.scanner import ClamScanner, ClamScannerStartupError, scan_message
 from tests.test_quit import run_quit_probe
+from tests.deadlines import fail_after
 
 
 def test_scanner_exits_with_owner_during_blocked_native_scan(tmp_path: Path) -> None:
@@ -98,7 +99,7 @@ if __name__ == "__main__":
         assert results == ["clean"] * callers, results
 """
     completed = subprocess.run([sys.executable, "-c", program], cwd=Path(__file__).parents[1],
-                               capture_output=True, text=True, timeout=40, check=False)
+                               capture_output=True, text=True, timeout=fail_after(40), check=False)
     (tmp_path / "scanner-stress-stderr").write_text(completed.stderr)
     assert completed.returncode == 0, completed.stderr
 
@@ -257,7 +258,7 @@ def _hold_worker_during_teardown(ready: ProcessEvent, terminating: ProcessEvent,
     """Keep a real worker alive after acknowledging termination until explicitly released."""
     signal.signal(signal.SIGTERM, lambda *_: terminating.set())
     ready.set()
-    assert release.wait(15), "teardown fixture did not release its worker"
+    assert release.wait(fail_after(15)), "teardown fixture did not release its worker"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX acknowledged SIGTERM fixture")
@@ -280,11 +281,11 @@ def test_concurrent_scanner_teardowns_retain_runtime_until_the_worker_exits(tmp_
 
     worker.start()
     try:
-        assert ready.wait(5), "teardown worker did not start"
+        assert ready.wait(fail_after(5)), "teardown worker did not start"
         with ThreadPoolExecutor(max_workers=2) as executor:
             first = executor.submit(scanner.__exit__)
             try:
-                assert terminating.wait(5), "first closer did not request termination"
+                assert terminating.wait(fail_after(5)), "first closer did not request termination"
                 # Observe actual exclusive teardown ownership, not a guessed overlap duration.
                 acquired = scanner.close_lock.acquire(blocking=False)
                 if acquired:
@@ -292,16 +293,16 @@ def test_concurrent_scanner_teardowns_retain_runtime_until_the_worker_exits(tmp_
                 assert not acquired, "teardown did not retain exclusive ownership while joining"
                 assert worker.is_alive() and runtime.is_dir() and scanner.runtime is not None
                 second = executor.submit(close_second)
-                assert second_started.wait(5), "second closer did not start"
+                assert second_started.wait(fail_after(5)), "second closer did not start"
             finally:
                 release.set()
-            first.result(timeout=10)
-            second.result(timeout=10)
+            first.result(timeout=fail_after(10))
+            second.result(timeout=fail_after(10))
         assert scanner.process is None and scanner.runtime is None and not runtime.exists()
     finally:
         release.set()
         if worker.is_alive():
             worker.kill()
-        worker.join(timeout=5)
+        worker.join(timeout=fail_after(5))
         scanner.__exit__()
         worker.close()

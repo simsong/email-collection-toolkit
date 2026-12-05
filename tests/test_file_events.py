@@ -18,6 +18,7 @@ import textwrap
 import pytest
 
 from mailarchiver.file_events import PathChanges, wait_for_path_state
+from tests.deadlines import fail_after
 
 
 def test_failed_process_observer_start_closes_real_subscriptions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,7 +49,7 @@ def test_failed_process_observer_start_closes_real_subscriptions(tmp_path: Path,
             process.stdin.close()
         if process.poll() is None:
             process.kill()
-        process.wait(timeout=5)
+        process.wait(timeout=fail_after(5))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX descriptor relocation; Windows waits use kernel handles")
@@ -76,7 +77,7 @@ def test_readiness_supports_descriptors_above_select_limit() -> None:
         finally:
             for descriptor in (reader, writer, high): os.close(descriptor)
     ''')
-    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=10, check=False)
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=fail_after(10), check=False)
     if result.returncode == 77:
         pytest.skip("Process hard descriptor limit cannot represent a descriptor above FD_SETSIZE")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -89,11 +90,11 @@ def test_atomic_replacement_and_append_are_observed_after_rearming(tmp_path: Pat
         temporary = tmp_path / "new"
         temporary.write_text("new")
         temporary.replace(path)
-        assert changes.wait(5)
+        assert changes.wait(fail_after(5))
         assert path.read_text() == "new"
         with path.open("a") as output:
             output.write(" state")
-        assert changes.wait(5)
+        assert changes.wait(fail_after(5))
         assert path.read_text() == "new state"
 
 
@@ -107,10 +108,10 @@ def test_wait_subscribes_before_reading_a_missing_nested_path(tmp_path: Path) ->
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         result = pool.submit(wait_for_path_state, [target], ready, 5)
-        assert entered.wait(5)
+        assert entered.wait(fail_after(5))
         target.parent.mkdir()
         target.touch()
-        assert result.result(timeout=6)
+        assert result.result(timeout=fail_after(6))
 
 
 def test_cancellation_releases_a_blocked_native_waiter(tmp_path: Path) -> None:
@@ -122,9 +123,9 @@ def test_cancellation_releases_a_blocked_native_waiter(tmp_path: Path) -> None:
             return changes.wait()
 
         result = pool.submit(wait)
-        assert started.wait(5)
+        assert started.wait(fail_after(5))
         changes.cancel()
-        assert result.result(timeout=5) is False
+        assert result.result(timeout=fail_after(5)) is False
 
 
 def test_expired_notification_deadline_is_a_failure(tmp_path: Path) -> None:
@@ -172,7 +173,7 @@ def test_file_created_during_parent_registration_remains_watched(tmp_path: Path,
         assert target.exists()
         with target.open("ab") as output:
             output.write(b" next committed frame")
-        assert changes.wait(5)
+        assert changes.wait(fail_after(5))
 
 
 def test_sqlite_files_are_refused_and_their_directory_sees_commits(tmp_path: Path) -> None:
@@ -188,4 +189,4 @@ def test_sqlite_files_are_refused_and_their_directory_sees_commits(tmp_path: Pat
     with PathChanges([tmp_path]) as changes, sqlite3.connect(database) as connection:
         connection.execute("INSERT INTO rows VALUES(1)")
         connection.commit()  # DELETE journal mode: the journal entry appears and is removed
-        assert changes.wait(5)
+        assert changes.wait(fail_after(5))

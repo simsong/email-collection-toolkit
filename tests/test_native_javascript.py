@@ -18,6 +18,7 @@ from mailarchiver.change_signal import ChangeEvent
 from mailarchiver.desktop_lifecycle import DesktopLifecycle
 from mailarchiver.macos_lifecycle import MacOSLifecycle
 from mailarchiver.native_javascript import WindowReplies
+from tests.deadlines import fail_after
 
 
 def test_close_releases_pending_and_rejects_new_replies() -> None:
@@ -38,14 +39,14 @@ def test_native_completion_and_close_can_race_without_double_publication() -> No
     ready = Barrier(2)
 
     def finish() -> None:
-        ready.wait(timeout=5)
+        ready.wait(timeout=fail_after(5))
         replies.finish(pending, "native result")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         completed = pool.submit(finish)
-        ready.wait(timeout=5)
+        ready.wait(timeout=fail_after(5))
         replies.close()
-        completed.result(timeout=5)
+        completed.result(timeout=fail_after(5))
     if pending.exception(timeout=1) is None:
         assert pending.result() == "native result"
     else:

@@ -4,6 +4,10 @@
 # Test keys stay in assembly; production uses protected-environment Azure OIDC.
 # Installation jobs consume the same artifact without checkout toolchains or rebuilds.
 # Public releases require timestamped trust; the upgrade fixture never ships.
+# Native storage acceptance gates assembly in every caller of this workflow.
+# Once the payload is built, every test step runs (make -k) even after an earlier
+# one fails, so one run reports all Windows failures; only a fully green payload
+# is uploaded for bundling, signing and installation.
 name: Python webview MSIX installation tests
 on:
   push:
@@ -26,7 +30,7 @@ permissions:
   contents: read
 jobs:
   payload:
-    if: github.event_name != 'push' || github.ref_type == 'tag' || contains(github.event.head_commit.message, '[msix-ci]') || contains(github.event.head_commit.message, '[release-ci]')
+    if: github.event_name != 'push' || github.ref_type == 'tag' || contains(github.event.head_commit.message, '[msix-ci]') || contains(github.event.head_commit.message, '[full-ci]') || contains(github.event.head_commit.message, '[release-ci]')
     name: Build payload (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -47,7 +51,13 @@ jobs:
           choco install make --yes --no-progress
           uv sync --locked --python cpython-3.12-windows-x86_64-none
           rustup toolchain install stable --profile minimal
+      - name: Validate native storage before packaging
+        run: |
+          $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
+          make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-storage-durability
+          if ($LASTEXITCODE) { throw 'Native storage publication checks failed' }
       - name: Build antivirus, updater and Python payload
+        id: build
         env:
           PUBLIC_SIGNING: ${{ inputs.public_signing }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
@@ -65,28 +75,33 @@ jobs:
           $definitions = (Resolve-Path 'dist/windows-msix-test/stage/python/clamav/definitions').Path
           "MAILARCHIVER_CLAMAV_DATABASE=$definitions" >> $env:GITHUB_ENV
       - name: Validate reader, scanner and diagnostics
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
-          make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' check-python-reader-static test-windows-scanner test-definition-state test-python-reader test-windows-package-entry test-ci-diagnostics
+          make -k MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' check-python-reader-static test-windows-scanner test-definition-state test-python-reader test-windows-package-entry test-ci-diagnostics
           if ($LASTEXITCODE) { throw 'Reader, scanner or diagnostics checks failed' }
       - name: Profile writer and interruption recovery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
           make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-python-writer CI_DIAGNOSTICS=1
           if ($LASTEXITCODE) { throw 'Writer or interruption recovery checks failed' }
       - name: Profile PST and OST ingestion
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
           make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-pff CI_DIAGNOSTICS=1
           if ($LASTEXITCODE) { throw 'PST or OST checks failed' }
       - name: Validate shared GUI and native Windows behavior
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           PYTEST_ADDOPTS: --browser-channel msedge
         run: |
           $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
-          make MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-timeout-presentation test-worker-preferences test-ingest-progress-service test-gui-processing test-python-reader-native 'ARGS=--output dist/native-reader'
+          make -k MAKE=make 'SHELL=C:/Program Files/Git/usr/bin/bash.exe' test-timeout-presentation test-worker-preferences test-ingest-progress-service test-gui-processing test-python-reader-native 'ARGS=--output dist/native-reader'
           if ($LASTEXITCODE) { throw 'Shared GUI or native Windows checks failed' }
       - name: Validate relocated package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $env:PATH = "C:/Program Files/Git/usr/bin;" + $env:PATH
           $package = (Get-ChildItem dist/windows-msix-test/*.msix).FullName

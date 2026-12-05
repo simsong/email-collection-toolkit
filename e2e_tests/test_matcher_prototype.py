@@ -55,6 +55,7 @@ def test_disclosure_and_independent_address_filters(page: Page) -> None:
     expect(page.get_by_text("No matching addresses", exact=True)).to_be_visible()
 
 
+@pytest.mark.dragging
 def test_drag_group_preserves_target_and_all_child_statistics(page: Page) -> None:
     """Dropping a canonical row moves every child, even children hidden by a filter."""
     page.locator("#domain-filter").fill("northstar")
@@ -74,9 +75,15 @@ def test_drag_group_preserves_target_and_all_child_statistics(page: Page) -> Non
     expect(page.locator('tr.address[data-group-id="sam"]')).to_have_count(3)
 
 
-def test_drag_child_move_to_hidden_group_and_separate(page: Page) -> None:
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_drag_child_move_to_hidden_group_and_separate(page: Page, dragging: bool) -> None:
     """A child move changes only membership; picker supports a filtered-out destination."""
-    page.locator('tr[data-address-id="sam-slg"]').drag_to(page.locator('tr.group[data-group-id="alex"]'))
+    if dragging:
+        page.locator('tr[data-address-id="sam-slg"]').drag_to(page.locator('tr.group[data-group-id="alex"]'))
+    else:
+        page.get_by_role("button", name="slg@cedar.test", exact=True).click()
+        page.get_by_label("Move to", exact=True).select_option("alex")
+        page.get_by_role("button", name="Move", exact=True).click()
     expect(page.locator('tr.address[data-group-id="sam"]')).to_have_count(2)
     expect(page.locator('tr.address[data-group-id="alex"]')).to_have_count(3)
     page.locator("#mailbox-filter").fill("slg")
@@ -99,9 +106,11 @@ def test_drag_child_move_to_hidden_group_and_separate(page: Page) -> None:
     expect(page.locator('tr[data-address-id="sam-slg"]')).to_have_attribute("data-group-id", "priya")
 
 
-def test_noop_moves_and_matcher_batch_undo(page: Page) -> None:
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_noop_moves_and_matcher_batch_undo(page: Page, dragging: bool) -> None:
     """Self drops do nothing; predefined matches are one reversible batch and idempotent."""
-    page.locator('tr[data-address-id="sam-slg"]').drag_to(page.locator('tr.group[data-group-id="sam"]'))
+    if dragging:
+        page.locator('tr[data-address-id="sam-slg"]').drag_to(page.locator('tr.group[data-group-id="sam"]'))
     expect(page.get_by_role("button", name="Undo", exact=True)).to_be_disabled()
     page.get_by_role("button", name="Run authoritative matcher", exact=True).click()
     expect(page.locator("tr.group")).to_have_count(6)

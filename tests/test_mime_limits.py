@@ -17,6 +17,7 @@ from mailarchiver.mime_tree import MimeReaderBudget, MimeReaderLimitError, Origi
 from mailarchiver.standalone_verify import verify_archive
 from tests.test_cli_processing import HEADER, cli, configure, ingest
 from tests.test_message import encoded_nested_message
+from tests.deadlines import fail_after
 
 
 @pytest.mark.parametrize("limits", [MimeLimits(max_depth=4), MimeLimits(max_parts=4),
@@ -83,7 +84,7 @@ def test_root_budget_failure_and_retry(tmp_path: Path, processor: str, setting: 
     archive, source = ingest(tmp_path, raw, "--defer-content")
     configure(archive, processor, {setting: value})
     failed = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive),
-                             "process"], capture_output=True, text=True, check=False, timeout=30)
+                             "process"], capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert failed.returncode != 0 and diagnostic in failed.stderr
     with sqlite3.connect(archive / "archive.sqlite3") as database:
         assert database.execute("SELECT count(*) FROM messages").fetchone() == ((2,) if processor == "attached-message" else (1,))
@@ -119,7 +120,7 @@ def test_invalid_attached_transfer_never_promoted(tmp_path: Path, encoding: str,
     raw = HEADER + f"Content-Type: message/rfc822\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n".encode() + payload
     archive, source = ingest(tmp_path, raw, "--defer-content")
     failed = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process"],
-                            capture_output=True, text=True, check=False, timeout=30)
+                            capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert failed.returncode != 0 and "attached-message transfer decoding failed" in failed.stderr
     with sqlite3.connect(archive / "archive.sqlite3") as database:
         assert database.execute("SELECT count(*) FROM messages").fetchone() == (1,)
@@ -148,7 +149,7 @@ def test_scan_evidence_continues_but_unhandled_custom_plugin_errors_remain_faile
     archive = tmp_path / "archive"
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest",
         "--no-scan", "--owner-names-file", str(owners), "--plugin-dir", str(tmp_path / "plugins"), str(source)],
-        capture_output=True, text=True, check=False, timeout=30)
+        capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert (result.returncode != 0) == failed, result.stdout + result.stderr
     with sqlite3.connect(archive / "processing.sqlite3") as database:
         assert database.execute("SELECT scan_status FROM message_state").fetchone() == (status,)

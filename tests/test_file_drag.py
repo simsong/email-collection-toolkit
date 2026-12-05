@@ -17,6 +17,7 @@ from mailarchiver.file_drag import FILE_DRAGS, FileDrags, file_writer, install_f
 from mailarchiver.gui_app import GuiApi
 from mailarchiver.gui_service import describe_message, write_attachment
 from tests.test_gui_service import SIMPLE_MESSAGE, make_gui_archive
+from tests.deadlines import fail_after
 
 
 def test_export_tokens_preserve_eml_bytes_and_expire_on_close(tmp_path: Path) -> None:
@@ -89,6 +90,7 @@ def test_parent_cleanup_retains_active_child_export_until_transfer_finishes(tmp_
         parent.close()
 
 
+@pytest.mark.dragging
 @pytest.mark.skipif(sys.platform != "darwin", reason="requires the macOS pasteboard")
 @pytest.mark.parametrize("suffix", [".eml", ".zip"])
 def test_native_drag_writers_advertise_files_only(tmp_path: Path, suffix: str) -> None:
@@ -145,6 +147,7 @@ class NativeDragObservation(BaseModel):
     items: list[Any] = Field(default_factory=list)
 
 
+@pytest.mark.dragging
 @pytest.mark.skipif(sys.platform != "darwin", reason="requires Objective-C/AppKit dispatch")
 def test_installed_native_selectors_convert_files_and_forward_arguments(tmp_path: Path) -> None:
     """Exercise native method injection without starting an interactive OS drag.
@@ -260,8 +263,8 @@ def test_concurrent_close_and_export_cannot_leave_live_tokens(tmp_path: Path) ->
         with ThreadPoolExecutor(max_workers=2) as executor:
             prepared = executor.submit(prepare)
             closed = executor.submit(close)
-            token = prepared.result(timeout=10)
-            closed.result(timeout=10)
+            token = prepared.result(timeout=fail_after(10))
+            closed.result(timeout=fail_after(10))
         assert FILE_DRAGS.resolve(token) is None
         with pytest.raises(ValueError, match="viewer is closed"):
             api.prepare_drag([1])

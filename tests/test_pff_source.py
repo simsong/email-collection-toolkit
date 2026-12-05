@@ -25,6 +25,7 @@ from mailarchiver.pst_source import validate_record
 from mailarchiver.standalone_verify import verify_archive
 from tests.test_cli_processing import cli, configure
 from scripts.ci_diagnostics import phase
+from tests.deadlines import fail_after
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
 pytestmark = pytest.mark.slow
@@ -47,6 +48,9 @@ def test_cancellation_reaps_silent_acknowledged_importer(
 
     cancellation, entered, expired = ChangeEvent(), Event(), Event()
     children: list[subprocess.Popen[bytes]] = []
+    ready, producer = tmp_path / "ready", tmp_path / "silent.pst"
+    # Launch the interpreter itself so the acknowledged fixture is the owned Popen child.
+    interpreter = str(Path(getattr(sys, "_base_executable", sys.executable)).resolve(strict=True))
 
     class ObservedActivity(ProcessActivity):
         def __init__(self, child: subprocess.Popen[bytes], paths: list[Path], stop: ChangeEvent | None = None) -> None:
@@ -57,14 +61,17 @@ def test_cancellation_reaps_silent_acknowledged_importer(
             entered.set()
             return super().wait(timeout)
 
-    def contain_failure() -> None:
-        expired.set()
+    def stop_fixture() -> None:
         for child in children:
             if child.poll() is None:
                 child.kill()
+            child.wait(timeout=fail_after(5))
 
-    watchdog = Timer(10, contain_failure)
-    ready, producer = tmp_path / "ready", tmp_path / "silent.pst"
+    def contain_failure() -> None:
+        expired.set()
+        stop_fixture()
+
+    watchdog = Timer(fail_after(10), contain_failure)
     producer.write_text(
         "# Run a real silent extraction fixture until its owner cancels.\n"
         "# Publish readiness once, before waiting on an actual flag.\n"
@@ -76,7 +83,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
     original = producer.read_bytes()
     archive = tmp_path / "archive"
     archive.mkdir()
-    configure(archive, "pst", pst_module.PstSettings(executable=sys.executable).model_dump(mode="json"))
+    configure(archive, "pst", pst_module.PstSettings(executable=interpreter).model_dump(mode="json"))
     monkeypatch.setattr(pst_module if kind != "pff" else pff_module, "ProcessActivity", ObservedActivity)
 
     def extract() -> None:
@@ -84,7 +91,7 @@ def test_cancellation_reaps_silent_acknowledged_importer(
             run_ingest(IngestRequest(archive=archive, roots=[str(producer)], scan_policy="not-scanned",
                 owner_rules=OwnerRules(include=["owner@example.test"])), stop_event=cancellation, terminal=False)
         elif kind == "pff":
-            list(pff_module.run_converter([sys.executable, str(producer)], tmp_path / "output", tmp_path / "stderr",
+            list(pff_module.run_converter([interpreter, str(producer)], tmp_path / "output", tmp_path / "stderr",
                 pff_module.PffSettings(), "fixture", os.environ.copy(), cancellation=cancellation))
         else:
             registry = load_plugins(archive=archive, scan_policy="not-scanned", cancellation=cancellation)
@@ -96,23 +103,21 @@ def test_cancellation_reaps_silent_acknowledged_importer(
         watchdog.start()
         future = pool.submit(extract)
         try:
-            wait_for_path_state([ready], lambda: ready.exists() and ready.read_text(), timeout=5)
-            assert entered.wait(5), "Importer did not enter its actual activity wait"
+            wait_for_path_state([ready], lambda: ready.exists() and ready.read_text(), timeout=fail_after(5))
+            assert entered.wait(fail_after(5)), "Importer did not enter its actual activity wait"
+            assert len(children) == 1 and children[0].poll() is None
+            assert children[0].pid == int(ready.read_text()), "Fixture must launch the owned interpreter directly"
             cancellation.set()
             with pytest.raises(IngestInterrupted if kind == "pst-ingest" else CancelledError):
-                future.result(timeout=5)
+                future.result(timeout=fail_after(5))
             assert len(children) == 1 and children[0].poll() is not None
-            assert children[0].pid == int(ready.read_text())
             assert not expired.is_set(), "Cancellation required the containment deadline"
             assert producer.read_bytes() == original
         finally:
             cancellation.set()
-            for child in children:
-                if child.poll() is None:
-                    child.kill()
-                child.wait(timeout=5)
             watchdog.cancel()
-            watchdog.join(timeout=5)
+            watchdog.join(timeout=fail_after(5))
+            stop_fixture()
 
 
 @pytest.mark.parametrize("kind", ["pst", "pff"])
@@ -131,7 +136,7 @@ def test_failed_activity_initialization_kills_and_reaps_owned_importer(
             if child.poll() is None:
                 child.kill()
 
-    watchdog = Timer(5, contain_failure)
+    watchdog = Timer(fail_after(5), contain_failure)
 
     def unavailable(child: subprocess.Popen[bytes], _paths: object, _cancellation: object = None) -> None:
         # Only native resource acquisition is faulted; execution and cleanup remain real.
@@ -166,11 +171,11 @@ def test_failed_activity_initialization_kills_and_reaps_owned_importer(
     finally:
         watchdog.cancel()
         if watchdog.ident is not None:
-            watchdog.join(timeout=5)
+            watchdog.join(timeout=fail_after(5))
         for child in children:
             if child.poll() is None:
                 child.kill()
-            child.wait(timeout=5)
+            child.wait(timeout=fail_after(5))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX process liveness uses kill(pid, 0)")
@@ -239,7 +244,7 @@ def test_external_scan_adds_only_infected_headers(tmp_path: Path) -> None:
     if certs := certificates_path():
         environment["MAILARCHIVER_CLAMAV_CERTIFICATES"] = str(certs)
     result = subprocess.run([str(executable("mcti-scan")), str(path)], env=environment,
-                            capture_output=True, check=False, timeout=60)
+                            capture_output=True, check=False, timeout=fail_after(60))
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith(clean)
     assert result.stdout.count(b"X-ClamAV-Detection:") == 1
@@ -344,6 +349,6 @@ def test_ost_cli_directory_ingest_and_search(tmp_path: Path) -> None:
     with phase("ost-cli-content-processing"):
         cli(archive, "process", "--phase", "content", timeout=timeout)
     search = subprocess.run([sys.executable, "-m", "mailarchiver.mailsearch", "--archive", str(archive), "subject:newsletter"],
-                            capture_output=True, text=True, check=False, timeout=30)
+                            capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert search.returncode == 0 and "newsletter copy" in search.stdout
     assert not verify_archive(archive)

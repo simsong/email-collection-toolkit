@@ -21,6 +21,7 @@ from mailarchiver.file_events import wait_process_exit
 from typing import BinaryIO, Self
 
 from pydantic import BaseModel
+from tests.deadlines import fail_after
 
 INTERRUPT_SETUP = "import signal\nif hasattr(signal, 'SIGBREAK'): signal.signal(signal.SIGBREAK, signal.default_int_handler)\n"
 
@@ -42,12 +43,12 @@ def open_fifo_writer(path: Path, timeout: float = 10) -> int:
     except TimeoutError:
         release = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         try:
-            os.close(result.result(timeout=5))
+            os.close(result.result(timeout=fail_after(5)))
         finally:
             os.close(release)
         raise
     finally:
-        worker.join(timeout=5)
+        worker.join(timeout=fail_after(5))
     if worker.is_alive():
         os.close(descriptor)
         raise TimeoutError("FIFO opener did not finish")
@@ -115,4 +116,4 @@ class CapturedCommand:
     def __exit__(self, *_: object) -> None:
         if self.process.poll() is None:
             self.process.kill()
-        self.finish(timeout=5)
+        self.finish(timeout=fail_after(5))

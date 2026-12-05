@@ -57,6 +57,30 @@ test uses the committed, non-sensitive corpus under `e2e_tests/data/source`.
 `make fixture-e2e` regenerates that corpus deterministically after an intentional
 fixture change.
 
+## Synchronizing background work
+
+Tests wait on actual events, task futures, pipe output or native filesystem and
+process-exit notifications. Register the notification before checking state or
+starting work. Use a test-owned progress callback to hold a precise checkpoint
+when testing cancellation; release it in `finally`. The real operation and its
+durable-state assertions must still run. A completed database phase does not
+establish completion of a command that also queues processor replay.
+The rebuild probes run inside the existing owned-command supervisor: its
+30-second operation budget also covers blocked teardown, and a diagnostic alarm
+records thread stacks before the supervisor terminates and reaps descendants.
+
+Readiness waits normally fail after 30 seconds; shorter responsiveness limits
+and explicitly longer end-to-end operation budgets remain separate. Keep one
+monotonic deadline across unrelated notifications. A notification means that
+state may have changed, so inspect the actual result and propagate failures.
+Browser tests await the real bridge reply while Playwright services callbacks;
+blocking its Python thread on an event would prevent that reply from arriving.
+Use `make test PYTEST_ARGS='...selected test paths...'` for focused validation.
+Retain deliberate delays that exercise timeout or slow-worker behavior; do not
+use sleeps to guess when another task has reached a checkpoint.
+The interrupt regression also disables the console wakeup in a disposable child
+to prove that ordinary signal handling cannot satisfy its notification assertion.
+
 ## Archive lifecycle
 
 ### Complete local test directory
@@ -285,9 +309,18 @@ pending-find assertions while avoiding checks against unfinished or detached UI.
 
 ### Finder file export regression
 
+Dragging diagnostics have the `dragging` pytest marker and are skipped unless
+`TEST_DRAGGING=1`. Leave this variable unset in ordinary CI, candidate and release
+builds on both macOS and Windows. Enable it only to reproduce a dragging bug
+report, for example `make test-file-drag TEST_DRAGGING=1` on macOS or
+`make test-python-reader-native TEST_DRAGGING=1` on Windows. The native probe
+prints an explicit skip and records `dragging: "skipped"` when disabled; this
+does not claim native gesture acceptance. Browser tests that combine gestures
+with other checks retain a non-dragging variant in normal CI.
+
 `make test-file-drag` verifies exact message export bytes, export-token lifetime
 including concurrent close/preparation, isolation from same-name attachments and
-later exports, and rejection of arbitrary pathname/URL text. On macOS it also exercises both
+later exports, and rejection of arbitrary pathname/URL text. With `TEST_DRAGGING=1`, macOS also exercises both
 WebKit adapter paths with real Cocoa pasteboards and dragging-item writers,
 requiring exactly one explicitly written item type, `public.file-url`, and
 rejecting link and plain-text flavors. Cocoa-generated compatibility aliases
@@ -298,7 +331,7 @@ Only the final interactive AppKit drag session is replaced in that test. These
 checks do not simulate a Finder drop. The browser acceptance driver separately
 checks that result rows and the icon well share the same prepared export token
 for single messages and modifier-selected multiple messages, with copy-only
-transfers and stale transfer data cleared. A desktop acceptance check must drag
+transfers and stale transfer data cleared. To reproduce a dragging bug, a desktop check must drag
 from both sources onto Finder or the Desktop and compare the resulting `.eml`
 bytes with the verified export; repeat for a multi-selection ZIP and confirm no
 `.fileloc` is created.

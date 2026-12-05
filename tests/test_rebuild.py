@@ -26,6 +26,7 @@ from mailarchiver.mbox import mbox_directory
 from mailarchiver.rebuild import RebuildDetail, RebuildInterrupted, RebuildProgress, mailbox_year, rebuild_archive, worker_pool
 from mailarchiver.search import prepare_search_message
 from tests.test_gui_service import MULTIPART_MESSAGE, make_gui_archive
+from tests.deadlines import fail_after
 
 ENVELOPED = b">From sender@example.net Fri Dec  5 08:49:19 2003\n" + MULTIPART_MESSAGE.replace(
     b"<multipart@example>", b"<enveloped@example>")
@@ -211,9 +212,9 @@ def test_worker_processes_ignore_ctrl_c() -> None:
     """Requirement: Ctrl-C in the terminal does not kill or traceback rebuild workers; the parent stops them."""
     pool = worker_pool(1)
     try:
-        worker = pool.submit(_process_id).result(timeout=60)
+        worker = pool.submit(_process_id).result(timeout=fail_after(60))
         os.kill(worker, signal.SIGINT)
-        assert pool.submit(_process_id).result(timeout=60) == worker  # Same worker, still serving work.
+        assert pool.submit(_process_id).result(timeout=fail_after(60)) == worker  # Same worker, still serving work.
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
 

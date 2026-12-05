@@ -2,7 +2,7 @@
 
 [project]
 name = "mailarchiver"
-version = "1.0.0a121"
+version = "1.0.0a124"
 description = "Personal MBOX archive normalizer"
 requires-python = ">=3.12"
 license = "GPL-2.0-only"
@@ -91,6 +91,7 @@ addopts = "-ra"
 pythonpath = ["."]
 markers = [
     "slow: real-service or whole-archive tests excluded from the quick CI tier (make test-quick)",
+    "dragging: bug-report-only dragging checks; require TEST_DRAGGING=1 on macOS and Windows",
 ]
 
 [tool.pylint."messages control"]

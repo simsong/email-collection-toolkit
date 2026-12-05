@@ -25,6 +25,7 @@ from mailarchiver.clamav_definitions import ActiveDefinitions, DATABASE_ENV, Def
 from mailarchiver.clamav_update import UpdateResult, definitions_for_scan, internet_available
 from mailarchiver.owned_command import run_owned_command
 from mailarchiver.scanner import ClamScanner, ClamScannerStartupError
+from tests.deadlines import fail_after
 
 NOW = datetime(2026, 10, 22, 16, tzinfo=UTC)
 
@@ -57,7 +58,7 @@ def connectivity_site(status: int) -> Iterator[str]:
         yield f"http://127.0.0.1:{server.server_port}/"
     finally:
         server.shutdown()
-        thread.join(timeout=5)
+        thread.join(timeout=fail_after(5))
         server.server_close()
 
 

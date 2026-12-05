@@ -37,6 +37,7 @@ from mailarchiver.standalone_verify import (
     verify_mbox,
     write_integrity_file,
 )
+from tests.deadlines import fail_after
 
 
 def run_verifier(script: Path, archive: Path) -> subprocess.CompletedProcess[str]:
@@ -357,21 +358,21 @@ def test_installed_verifier_sigint_is_graceful(tmp_path: Path, quiet: bool, phas
 
             transfer_worker = Thread(target=transfer, daemon=True)
             transfer_worker.start()
-            transferred.result(timeout=10)
+            transferred.result(timeout=fail_after(10))
             process.send_signal(signal.SIGINT)
             # Buffered reads may defer a pending Python signal until I/O returns.
             # EOF releases that read; exit 130 still proves SIGINT was handled.
             os.close(writer)
             writer = None
-            stdout, stderr = process.communicate(timeout=10)
+            stdout, stderr = process.communicate(timeout=fail_after(10))
         finally:
             if writer is not None:
                 os.close(writer)
             if process.poll() is None:
                 process.kill()
-                process.communicate(timeout=10)
+                process.communicate(timeout=fail_after(10))
             if transfer_worker is not None:
-                transfer_worker.join(timeout=5)
+                transfer_worker.join(timeout=fail_after(5))
                 assert not transfer_worker.is_alive(), "FIFO writer did not stop"
     assert process.returncode == 130
     assert "verification incomplete" in stderr

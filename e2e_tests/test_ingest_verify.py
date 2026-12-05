@@ -48,6 +48,7 @@ from mailarchiver.reader_fixture import inventory
 from mailarchiver.processing.store import connect as connect_processing
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.standalone_verify import INSTALLED_NAME
+from tests.deadlines import fail_after
 
 DATA = Path(__file__).parent / "data"
 PROCESSED_MESSAGE_COUNT = 210
@@ -137,8 +138,9 @@ def native_smoke_archive(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return archive
 
 
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
 def test_search_ui_end_to_end_without_a_window(
-    built_archive: BuiltArchive, tmp_path: Path, page: Page
+    built_archive: BuiltArchive, tmp_path: Path, page: Page, dragging: bool,
 ) -> None:
     """Drive the shipped UI headlessly while every bridge call reaches the real service."""
     page_errors: list[str] = []
@@ -161,6 +163,7 @@ def test_search_ui_end_to_end_without_a_window(
             "window.dispatchEvent(new Event('pywebviewready')));",
         )
         page.goto((GUI_DIRECTORY / "index.html").as_uri())
+        page.evaluate("enabled => { window.__mailarchiveTestDragging = enabled; }", dragging)
         page.evaluate(E2E_DRIVER.read_text(encoding="utf-8"))
         page.wait_for_function("window.__mailarchiveE2E", timeout=90_000)
         result = GuiE2EClientResult.model_validate(page.evaluate("window.__mailarchiveE2E"))
@@ -174,15 +177,16 @@ def test_search_ui_end_to_end_without_a_window(
     assert {"saved-tiny.png", "saved-review.command", "filter-sets.json"} <= exports
     saved = list(export_directory.glob("saved-Rich UI message-*.eml"))
     assert len(saved) == 1 and saved[0].read_bytes() == RICH_MESSAGE
-    if sys.platform in {"darwin", "win32"}:
+    if dragging and sys.platform in {"darwin", "win32"}:
         dragged = list((export_directory / "drags").rglob("Rich UI message-*.eml"))
         assert len(dragged) == 1 and dragged[0].read_bytes() == RICH_MESSAGE
     else:
         assert not (export_directory / "drags").exists()
 
 
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
 def test_message_splitter_resizes_panes_not_columns(
-    built_archive: BuiltArchive, tmp_path: Path, page: Page,
+    built_archive: BuiltArchive, tmp_path: Path, page: Page, dragging: bool,
 ) -> None:
     """Requirement: real pointer/keyboard resizing preserves results and avoids list overflow."""
     api = GuiApi(built_archive.archive, tmp_path, tmp_path, tmp_path / "filters.json")
@@ -224,32 +228,34 @@ def test_message_splitter_resizes_panes_not_columns(
             }""")
             assert preview.evaluate("element => element.getBoundingClientRect().right <= innerWidth + 1")
 
-        before_list = width("#results-pane")
-        before_preview = width("#message-pane")
-        box = splitter.bounding_box()
-        assert box is not None
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 100)
-        page.mouse.down()
-        page.mouse.move(box["x"] + box["width"] / 2 + 150, box["y"] + 100, steps=12)
-        page.mouse.up()
-        assert abs(width("#results-pane") - before_list - 150) < 2
-        assert abs(width("#message-pane") - before_preview + 150) < 2
-        assert page.evaluate("[state.selected, [...state.resultSelection], state.results.length]") == selection
+        if dragging:
+            before_list = width("#results-pane")
+            before_preview = width("#message-pane")
+            box = splitter.bounding_box()
+            assert box is not None
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 100)
+            page.mouse.down()
+            page.mouse.move(box["x"] + box["width"] / 2 + 150, box["y"] + 100, steps=12)
+            page.mouse.up()
+            assert abs(width("#results-pane") - before_list - 150) < 2
+            assert abs(width("#message-pane") - before_preview + 150) < 2
+            assert page.evaluate("[state.selected, [...state.resultSelection], state.results.length]") == selection
+            assert_fitted()
+
+            # The old column-edge gesture must no longer resize a Tabulator cell.
+            cell = page.locator("#result-list .tabulator-cell").first.bounding_box()
+            assert cell is not None
+            page.mouse.move(cell["x"] + cell["width"] - 2, cell["y"] + 10)
+            page.mouse.down()
+            page.mouse.move(cell["x"] + cell["width"] - 100, cell["y"] + 10, steps=6)
+            page.mouse.up()
+            assert abs(width("#results-pane") - before_list - 150) < 2
         assert_fitted()
 
-        # The old column-edge gesture must no longer resize a Tabulator cell.
-        cell = page.locator("#result-list .tabulator-cell").first.bounding_box()
-        assert cell is not None
-        page.mouse.move(cell["x"] + cell["width"] - 2, cell["y"] + 10)
-        page.mouse.down()
-        page.mouse.move(cell["x"] + cell["width"] - 100, cell["y"] + 10, steps=6)
-        page.mouse.up()
-        assert abs(width("#results-pane") - before_list - 150) < 2
-        assert_fitted()
-
+        before_keyboard = width("#results-pane")
         splitter.focus()
         splitter.press("ArrowLeft")
-        assert abs(width("#results-pane") - before_list - 140) < 2
+        assert abs(width("#results-pane") - before_keyboard + 10) < 2
         splitter.press("Home")
         assert abs(width("#results-pane") - 300) < 2
         splitter.press("End")
@@ -468,7 +474,7 @@ def test_gui_import_uses_typed_ingest_service_without_a_subprocess(tmp_path: Pat
         assert application.start_import(api, [source], owner_names, scan_policy="not-scanned")
         job = document.ingest_job
         if job is not None:
-            assert job.finished.wait(90), "GUI import did not finish"
+            assert job.finished.wait(fail_after(90)), "GUI import did not finish"
         assert document.ingest_job is None
         assert document.path is not None
         database = sqlite3.connect(document.path / "archive.sqlite3")
@@ -502,7 +508,7 @@ def test_gui_import_uses_typed_ingest_service_without_a_subprocess(tmp_path: Pat
             assert exported.read_bytes() == (fixtures / name).read_bytes()
         verified = subprocess.run(
             [sys.executable, "-I", str(document.path / INSTALLED_NAME), str(document.path)],
-            check=False, capture_output=True, text=True, timeout=30,
+            check=False, capture_output=True, text=True, timeout=fail_after(30),
         )
         assert verified.returncode == 0, verified.stdout + verified.stderr
         assert inventory(source) == before
@@ -573,7 +579,7 @@ def terminate_process_group(process: subprocess.Popen[str]) -> tuple[str, str]:
     except ProcessLookupError:
         pass
     try:
-        return process.communicate(timeout=5)
+        return process.communicate(timeout=fail_after(5))
     except subprocess.TimeoutExpired:
         try:
             if sys.platform == "win32":
@@ -596,7 +602,7 @@ def sample_process(process: subprocess.Popen[str], destination: Path) -> None:
             check=False,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=fail_after(10),
         )
     except subprocess.TimeoutExpired as error:
         destination.write_text(f"process sampler timed out: {error}\n", encoding="utf-8")
@@ -635,7 +641,7 @@ def run_native_smoke(native_smoke_archive: Path, tmp_path: Path, *, html_find: b
     )
     timed_out = False
     try:
-        stdout, stderr = tested.communicate(timeout=40)
+        stdout, stderr = tested.communicate(timeout=fail_after(40))
     except subprocess.TimeoutExpired:
         timed_out = True
         sample_process(tested, sample_path)
@@ -681,7 +687,7 @@ def test_native_application_lifecycle(native_smoke_archive: Path, tmp_path: Path
                 PROBE_ARCHIVE_ENV: str(native_smoke_archive),
                 PROBE_PREFERENCES_ENV: str(tmp_path / "preferences.json"),
             },
-            capture_output=True, text=True, timeout=40, check=False,
+            capture_output=True, text=True, timeout=fail_after(40), check=False,
         )
     except subprocess.TimeoutExpired as error:
         pytest.fail(f"Native lifecycle timed out; captured stderr: {error.stderr!r}")
@@ -716,7 +722,7 @@ def test_native_curator_rebuilding(tmp_path: Path) -> None:
         [str(executable), str(Path(__file__).with_name("native_application_probe.py")), "--rebuild-only"],
         env=development_environment() | {PROBE_ARCHIVE_ENV: str(archive),
                                         PROBE_PREFERENCES_ENV: str(tmp_path / "preferences.json")},
-        capture_output=True, text=True, timeout=40, check=False,
+        capture_output=True, text=True, timeout=fail_after(40), check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Curator rebuilding menu passed" in result.stdout

@@ -791,7 +791,7 @@ until active OLE transfers finish. Standalone message viewers own independent
 temporary storage and cancellation state; parent cleanup cannot delete an active
 child transfer. The transfer context is exercised by unit and native lifecycle
 acceptance. Unsupported backends hide the drag control.
-The native Windows acceptance probe transfers a real EML to an OLE drop target
+With `TEST_DRAGGING=1` for a bug report, the native Windows probe transfers a real EML to an OLE drop target
 and checks exact bytes; browser tests exercise preparation and selection. The
 probe converts CSS coordinates with the WebView pixel ratio, checks visible
 physical input points, and retains display geometry/DPI in `drag-geometry.json`.
@@ -799,8 +799,11 @@ Startup awaits Tabulator `tableBuilt` before clearing the initial result viewpor
 row-click callbacks verify the search generation and current row before selecting.
 The browser acceptance test rejects unhandled page errors and verifies export bytes.
 `make test-file-drag` checks exact
-export bytes, token revocation, both native pasteboard representations, and
-injected selector/superclass dispatch on a controlled AppKit host.
+export bytes and token revocation by default. Native pasteboard representations
+and injected selector/superclass dispatch on a controlled AppKit host have the
+`dragging` marker and additionally require `TEST_DRAGGING=1`. The root collection
+hook skips marked browser/macOS diagnostics otherwise. The Windows native report
+records the gesture as `skipped`, `passed` or `failed`, independently of its other checks.
 Result cards and the message-file icon well both call `installDrag`; selected
 rows use the complete selection and an unselected row uses only its own message.
 Modifier clicks select multiple rows; pointer drags export files. Message headers

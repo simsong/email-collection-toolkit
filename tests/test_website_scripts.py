@@ -135,7 +135,9 @@ def test_ci_runs_parallel_branch_jobs_without_building_a_dmg() -> None:
     """Requirement: CI reports on documentation-only pushes, skips expensive jobs, and tiers its tests.
 
     Ordinary pushes run the quick tier; [full-ci], [release-ci] and a manual full
-    dispatch run the complete suite. Ordinary CI may reuse a cached ClamAV build.
+    dispatch run the complete suite. The full tier also exercises the test-signed
+    Windows payload; release candidates already do so with public signing.
+    Ordinary CI may reuse a cached ClamAV build.
     """
     workflow = Path(__file__).parents[1] / ".github/workflows/continuous-integration.yml"
     text = workflow.read_text(encoding="utf-8")
@@ -155,7 +157,13 @@ def test_ci_runs_parallel_branch_jobs_without_building_a_dmg() -> None:
         }}},
     }
     jobs = configuration[JOBS]
-    assert set(jobs) == {"ci-gate", "static-rust", "python-browser", "windows-lifecycle", "release-candidate"}
+    assert set(jobs) == {"ci-gate", "static-rust", "python-browser", "windows-lifecycle", "release-candidate", "windows-full"}
+    windows_full = jobs["windows-full"]
+    assert windows_full["uses"] == "./.github/workflows/windows-msix.yml"
+    assert windows_full["with"] == {"public_signing": False}
+    assert windows_full["permissions"]["id-token"] == "write"
+    for condition in ("inputs.full", "'[full-ci]'", "!contains(github.event.head_commit.message, '[release-ci]')"):
+        assert condition in windows_full["if"]
     # Release validation must work on any branch, including notes-only candidates.
     assert jobs["release-candidate"]["if"] == "contains(github.event.head_commit.message, '[release-ci]')"
     assert jobs["release-candidate"]["uses"] == "./.github/workflows/release-candidate.yml"
@@ -536,9 +544,33 @@ def test_msix_same_bundle_is_installed_without_rebuilding() -> None:
     assert "-PublicSigning:" in installer[RUN]
 
 
+def test_msix_payload_reports_every_test_failure_in_one_run() -> None:
+    """CI requirement: one Windows run reports all failing test groups, never only the first.
+
+    Storage acceptance still gates assembly. After assembly, each test step runs even if an
+    earlier one failed, and make -k continues past failing targets. The payload artifact
+    is uploaded only when every step passed, so bundling and signing still need a green run.
+    """
+    steps = safe_load((Path(__file__).parents[1] / ".github/workflows/windows-msix.yml").read_text())[JOBS]["payload"][STEPS]
+    names = [step.get("name") for step in steps]
+    build = names.index("Build antivirus, updater and Python payload")
+    assert steps[build]["id"] == "build" and "if" not in steps[build]
+    assert names.index("Validate native storage before packaging") < build
+    tests = [step for step in steps[build + 1:] if step.get("name", "").startswith(("Validate", "Profile"))]
+    assert len(tests) == 5
+    for step in tests:
+        assert step["if"] == "${{ !cancelled() && steps.build.outcome == 'success' }}", step["name"]
+        for line in step[RUN].splitlines():
+            if line.lstrip().startswith("make ") and len(line.split("test-")) > 2:
+                assert line.lstrip().startswith("make -k "), step["name"]
+    payload = next(step for step in steps if step.get("with", {}).get("name") == "msix-payload-${{ matrix.arch }}")
+    assert "if" not in payload
+
+
 @pytest.mark.parametrize("event,reference,message,expected", [
     ("push", "branch", "ordinary change", False),
     ("push", "branch", "explicit [msix-ci] build", True),
+    ("push", "branch", "complete [full-ci] run", True),
     ("push", "tag", "ordinary release", True),
     ("workflow_dispatch", "branch", "ordinary change", True),
 ])

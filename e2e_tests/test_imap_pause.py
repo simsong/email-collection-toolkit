@@ -36,6 +36,7 @@ from tests.test_gui_processing import open_headless, wait_for_import
 from tests.test_imap import assert_imap_searchable
 from tests.test_imap import imap_archive as imap_archive, imap_inbox as imap_inbox, imap_messages as imap_messages
 from tests.test_imap import imap_server as imap_server, imap_server_identity as imap_server_identity
+from tests.deadlines import fail_after
 
 
 def test_captive_portal_waiting_status_recovers_through_real_import(imap_archive: Path,
@@ -58,7 +59,7 @@ def test_captive_portal_waiting_status_recovers_through_real_import(imap_archive
                 statuses = read_ingest_history(imap_archive).statuses
                 return bool(statuses and "Waiting for IMAP connectivity" in statuses[0].phase)
 
-            wait_for_path_state([imap_archive / "status"], waiting, timeout=10)
+            wait_for_path_state([imap_archive / "status"], waiting, timeout=fail_after(10))
             bridge(page, IngestWindowApi(imap_archive), ("history", "antivirus"))
             page.goto((GUI_DIRECTORY / "ingests.html").as_uri())
             expect(page.locator(".state-badge")).to_have_text("running")
@@ -70,7 +71,7 @@ def test_captive_portal_waiting_status_recovers_through_real_import(imap_archive
         finally:
             monkeypatch.setattr(socket, "getaddrinfo", resolve)
             transport.network_changed(True)
-        completed.result(timeout=15)
+        completed.result(timeout=fail_after(15))
     page.evaluate("refreshHistory()")
     expect(page.locator(".state-badge")).to_have_text("completed")
     assert len(read_ingest_history(imap_archive).statuses) == 1
@@ -94,7 +95,7 @@ def test_password_replacement_form_checks_real_login_before_saving(imap_archive:
         assert app.start_import(api, [], processing_request=request)
         wait_for_import(api)
         for future in tuple(app._tasks):
-            future.result(timeout=10)
+            future.result(timeout=fail_after(10))
         status = read_ingest_history(imap_archive).statuses[0]
         assert status.state == "failed" and status.failure_detail and "authentication failed" in status.failure_detail
         assert "Traceback" not in status.failure_detail and "Message prefix" not in status.failure_detail

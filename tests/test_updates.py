@@ -13,6 +13,7 @@ from mailarchiver.gui_app import PyWebViewApplication
 from mailarchiver.release_versions import release_metadata
 from mailarchiver.updates import UpdateService, UpdateStatus, allowed_channels, default_channel
 from mailarchiver.writer_lock import ArchiveBusyError, WriterLease
+from tests.deadlines import fail_after
 
 
 @pytest.mark.parametrize("found,error", [(True, None), (False, None), (False, "fixture network failure")])
@@ -205,7 +206,7 @@ def test_failed_update_aborts_pending_quit(tmp_path: Path, installing: bool) -> 
         host.request_quit(confirm_ingest=False)
         for worker in running_threads():
             if worker.name == "mailarchiver-quit":
-                worker.join(timeout=5)
+                worker.join(timeout=fail_after(5))
                 assert not worker.is_alive()
         assert host._quitting
         assert not exits
@@ -224,7 +225,7 @@ def test_failed_update_aborts_pending_quit(tmp_path: Path, installing: bool) -> 
         assert exits == [0]
         for worker in running_threads():
             if worker.name == "mailarchiver-quit":
-                worker.join(timeout=5)
+                worker.join(timeout=fail_after(5))
                 assert not worker.is_alive()
         assert host._quitting
     finally:

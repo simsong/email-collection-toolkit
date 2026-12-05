@@ -4,6 +4,8 @@
 
 Silent PST/OST extraction must wake on actual import cancellation and kill/reap
 its child, without waiting for output or the extraction failure deadline.
+Cancellation acceptance must associate the acknowledged fixture with an owned
+child and use that process reference for exit observation and failure cleanup.
 
 Current subsystem contract and acceptance boundaries. This is not a claim of
 platform/release acceptance. Deferred features live in [plans](../plans/README.md).

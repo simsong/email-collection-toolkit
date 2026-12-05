@@ -6,6 +6,46 @@ Entries describe their recorded revisions. For current behavior use the
 [user manual](https://simsong.github.io/email-collection-toolkit/manual/) and [CLI reference](CLI_REFERENCE.md). Retired
 Rust delivery plans and historical package checks are not current acceptance.
 
+## 1.0.0a124 — Windows rename filename safety
+
+- Terminate native rename filenames with a complete UTF-16 NUL character while
+  keeping the native byte count limited to the filename itself.
+- Cover reserved characters and Unicode in the shared-reader regressions, and
+  gate Windows payload assembly on native storage checks in the shared workflow.
+- Launch cancellation fixtures directly and observe/clean up their owned process
+  references, without looking up a reaped process's PID again.
+- Synchronize rebuild, crash-recovery, interrupt, process-exit, terminal and browser-save
+  tests with real notifications and bounded waits instead of periodic sleeps.
+- Allow 30 seconds for the IMAP concurrency checkpoint that includes ClamAV startup.
+- Make dragging diagnostics on macOS and Windows opt-in with `TEST_DRAGGING=1`
+  for bug reports; normal CI/release builds record skipped gesture coverage.
+- Correct the Windows native acceptance check for the Help menu's "Default Lists…"
+  command (renamed in 1.0.0a104), and report the available commands when one is missing.
+- Scale test failure deadlines by `MAILARCHIVER_TEST_DEADLINE_SCALE` (default 3 on
+  Windows), including Playwright assertions; waits stay event-driven.
+- Run every Windows test step after a successful payload build so one CI run reports
+  all Windows failures, and build/test the Windows payload for `[full-ci]` commits.
+
+## 1.0.0a123 — Windows publication with open readers
+
+- Repair native Windows file replacement while compatible readers still hold
+  the previous file open. Archive metadata and the standalone integrity writer
+  share the same helper, with native flushes before and after the atomic rename.
+- Extend native publication regressions to both writers and Unicode paths,
+  retaining the check that a reader denying delete sharing preserves both files.
+- Preserve native legacy replacement when a volume lacks POSIX rename support;
+  close the acquired handles before fallback and retain other native errors.
+- Align the host-down interruption regression with the existing **Continue**
+  action; retain its transport classification and paused-outcome assertions.
+
+## 1.0.0a122 — Windows release validation
+
+- Keep the POSIX-only full-flush call behind an explicit Windows platform guard,
+  fixing the Windows installer candidate's type-check failure without changing
+  archive durability behavior.
+- Add `make test-storage-durability` for the existing flush/fallback tests and
+  native plus Windows-targeted type checks.
+
 ## 1.0.0a121 — mailing lists
 
 - New mailing lists: **ect-announce** (moderated, low-traffic: releases and changes

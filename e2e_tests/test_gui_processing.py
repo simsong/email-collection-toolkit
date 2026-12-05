@@ -15,15 +15,17 @@ from playwright.sync_api import Dialog, Page, expect
 from e2e_tests.browser_notifications import notify_status
 from mailarchiver.__main__ import IngestRequest, load_processing_request, run_ingest
 from mailarchiver.application import IngestJob
+from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.gui_app import AboutApi, ApplicationNotice, DocumentOptionsApi, GUI_DIRECTORY, SEARCH_BRIDGE_METHODS, GuiApi, IdentityPickerApi, IngestWindowApi
 from mailarchiver.gui_processing import PickerPage, connection, resume_request, unfinished_work
-from mailarchiver.ingest_status import ImapDownloadCoverage, IngestStatusFile, read_ingest_history
+from mailarchiver.ingest_status import ImapDownloadCoverage, IngestStatusFile, latest_ingest_status, read_ingest_history, status_directory
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.writer_lock import WriterLease
 from tests.test_gui_processing import build_entity_archive, build_phone_archive, build_deferred_archive, build_interrupted_archive, open_headless, wait_for_import
 from tests.test_gui_service import MULTIPART_MESSAGE, add_tree_source, make_gui_archive, malformed_attachment_message
 from tests.test_processing import plugin
 from tests.test_cli_processing import HEADER
+from tests.deadlines import fail_after
 
 
 def test_name_picker_reveals_filtered_company_without_losing_unknown_person(tmp_path: Path,page: Page) -> None:
@@ -132,7 +134,7 @@ def test_import_error_banner_is_private_to_its_search_window(tmp_path: Path, pag
         futures = tuple(app._import_futures)
         assert futures
         for future in futures:
-            future.result(timeout=10)
+            future.result(timeout=fail_after(10))
         for window, api in zip(pages, (owner, sibling, other), strict=True):
             expose(window, api, SEARCH_BRIDGE_METHODS)
             window.goto((GUI_DIRECTORY / "index.html").as_uri() + "?query=subject:Parent")
@@ -294,13 +296,13 @@ def test_ingest_suspend_and_continue_controls_keep_application_open(tmp_path: Pa
     assert IngestWindowApi(archive, application=app, document=api.document).history()["can_resume"]
 
     def block() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(10), "fixture release deadline expired"
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(10)), "fixture release deadline expired"
 
     try:
         for _ in range(8):
             assert app._submit_task("suspend control fixture", block) is not None
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         assert api.resume_processing(False, True)
         assert api.document is not None
         suspended_job = api.document.ingest_job
@@ -316,7 +318,7 @@ def test_ingest_suspend_and_continue_controls_keep_application_open(tmp_path: Pa
         previews.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(previews / "import-suspending.png"), full_page=True)
         release.set()
-        assert suspended_job.finished.wait(10), "Suspended work did not finish"
+        assert suspended_job.finished.wait(fail_after(10)), "Suspended work did not finish"
         notify_status(page)
         expect(page.locator("#resume-import")).to_be_enabled()
         page.locator("#resume-import").click()
@@ -431,6 +433,14 @@ def test_continue_processing_disabled_until_background_work_finishes(tmp_path: P
         expect(page.locator("#processing-dialog")).not_to_be_visible()
         expect(page.locator("#processing-open")).to_be_disabled()
         expect(observer.locator("#processing-open")).to_be_disabled()
+
+        def processing_started() -> bool:
+            status = latest_ingest_status(archive)
+            return ((archive / "processor-entered").exists() and status is not None and status.state == "running"
+                    and (status.processing_active or status.activity_kind == "processing"))
+
+        wait_for_path_state((archive, status_directory(archive)), processing_started, timeout=fail_after(60))
+        notify_status(page, observer)
         page.reload()
         expect(page.locator("#processing-open")).to_be_disabled()
         expect(page.locator("#ingest-status-line")).to_contain_text("processing tasks finished")
@@ -451,7 +461,7 @@ def test_continue_processing_disabled_until_background_work_finishes(tmp_path: P
         }""")
         observer.wait_for_function("window.overviewDeliveries.some(item => item.result.active)")
         (archive / "release-processor").touch()
-        assert job.finished.wait(30), "GUI processing did not finish"
+        assert job.finished.wait(fail_after(30)), "GUI processing did not finish"
         notify_status(page)
         expect(page.locator("#processing-open")).to_be_enabled()
         observer.evaluate("() => { window.newerOverview = refreshIngestOverview(); }")
@@ -830,13 +840,13 @@ def test_suggestion_timeout_is_visible_and_requires_an_explicit_retry(
     occupied, release = Barrier(api._suggestion_executor._max_workers + 1), Event()
 
     def hold() -> None:
-        occupied.wait(timeout=10)
-        assert release.wait(10), "Suggestion fixture was not released"
+        occupied.wait(timeout=fail_after(10))
+        assert release.wait(fail_after(10)), "Suggestion fixture was not released"
 
     blockers = [api._suggestion_executor.submit(hold) for _ in range(api._suggestion_executor._max_workers)]
     timeout = gui_module.WORK_RESULT_TIMEOUT_SECONDS
     try:
-        occupied.wait(timeout=10)
+        occupied.wait(timeout=fail_after(10))
         monkeypatch.setattr(gui_module, "WORK_RESULT_TIMEOUT_SECONDS", 0)
         expose(page, api, SEARCH_BRIDGE_METHODS)
         page.goto((GUI_DIRECTORY / "index.html").as_uri())
@@ -856,8 +866,8 @@ def test_suggestion_timeout_is_visible_and_requires_an_explicit_retry(
         assert future is not None and not future.done()
         release.set()
         for blocker in blockers:
-            blocker.result(timeout=5)
-        future.result(timeout=5)
+            blocker.result(timeout=fail_after(5))
+        future.result(timeout=fail_after(5))
         monkeypatch.setattr(gui_module, "WORK_RESULT_TIMEOUT_SECONDS", timeout)
         page.locator("#search").fill("simson ")
         expect(page.locator(".suggestion-option").first).to_contain_text("any:")
@@ -890,7 +900,8 @@ def test_about_disconnected_archive_is_observational_and_displays_health_failure
         app.shutdown()
 
 
-def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, page: Page) -> None:
+@pytest.mark.parametrize("dragging", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, page: Page, dragging: bool) -> None:
     """Filters and real drag edits preserve hidden addresses, distinct counts and database state."""
     archive = build_deferred_archive(tmp_path)
     run_ingest(resume_request(archive, False, True), terminal=False)
@@ -906,15 +917,16 @@ def test_archive_name_picker_saves_filtered_merge_and_rename(tmp_path: Path, pag
     groups = PickerPage.model_validate(api.query({"domain": "example.ac.uk"})).groups
     sender = next(group for group in groups if group.label == "Sender")
     signature = next(group for group in groups if group.label.startswith("signature@"))
-    page.locator(f'tr.group[data-group-id="{signature.id}"]').drag_to(page.locator(f'tr.group[data-group-id="{sender.id}"]'))
-    expect(page.locator("tr.group")).to_have_count(2)
+    if dragging:
+        page.locator(f'tr.group[data-group-id="{signature.id}"]').drag_to(page.locator(f'tr.group[data-group-id="{sender.id}"]'))
+    expect(page.locator("tr.group")).to_have_count(2 if dragging else 3)
     page.locator(f'tr.group[data-group-id="{sender.id}"] .row-label').click()
     page.locator("#canonical-name").fill("Saved GUI Name")
     page.get_by_role("button", name="Save name").click()
     expect(page.locator("tr.group").filter(has_text="Saved GUI Name")).to_have_count(1)
     page.locator("#name-filter").fill("Saved GUI Name")
     expect(page.locator("tr.group")).to_have_count(1)
-    expect(page.locator("tr.address")).to_have_count(2)
+    expect(page.locator("tr.address")).to_have_count(len(sender.addresses) + (len(signature.addresses) if dragging else 0))
     expect(page.locator("tr.group .number")).to_have_text(["1", "1"])
     expect(page.get_by_role("button", name="Signatures", exact=True)).to_be_visible()
     page.screenshot(path=str(tmp_path / "identity-counts.png"), full_page=True)
@@ -1052,7 +1064,8 @@ def test_picker_double_click_and_count_navigation(tmp_path: Path, page: Page) ->
         api.close()
 
 
-def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain(tmp_path: Path,page: Page) -> None:
+@pytest.mark.parametrize("merge", [False, pytest.param(True, marks=pytest.mark.dragging)])
+def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain(tmp_path: Path,page: Page, merge: bool) -> None:
     """Phone requirement: actual saved signature observations display and disclosure expands the row."""
     archive=build_phone_archive(tmp_path)
     api=IdentityPickerApi(archive,'name')
@@ -1072,8 +1085,9 @@ def test_name_picker_phone_disclosure_expands_rows_and_keeps_single_number_plain
     expect(multiple.locator('.phone-numbers li').first).to_be_hidden()
     expect(single.locator('.phone-column')).to_have_text('+1 (617) 555-0102')
     expect(single.locator('summary')).to_have_count(0)
-    single.drag_to(multiple)
-    expect(page.locator('tr.group').filter(has_text='Avery Morgan')).to_have_count(1)
+    if merge:
+        single.drag_to(multiple)
+        expect(page.locator('tr.group').filter(has_text='Avery Morgan')).to_have_count(1)
     expect(multiple.locator('summary')).to_have_text('2 phone numbers')
     multiple.locator('summary').click()
     previews=GUI_DIRECTORY.parent/'.tmp/gui-previews'

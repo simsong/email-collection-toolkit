@@ -45,12 +45,18 @@ def test_dont_show_again_hides_and_records_the_banner(
         expect(banner.locator("h3")).to_have_text(["New <b>tabs</b>", "Rebuild needed"])
         expect(banner.locator("b")).to_have_count(0)
         expect(banner.locator(".whats-new-entry").first.locator("p")).to_have_text(["One.", "Two."])
-        page.locator("#whats-new-dismiss").click()
+        # Acknowledge the real bridge's durable save while Playwright services its callbacks.
+        page.evaluate("""() => {
+            const dismiss = window.pywebview.api.dismiss_whats_new;
+            window.pywebview.api.dismiss_whats_new = async (...args) => {
+                const result = await dismiss(...args);
+                console.debug('test:whats-new-saved');
+                return result;
+            };
+        }""")
+        with page.expect_console_message(lambda message: message.text == "test:whats-new-saved", timeout=30_000):
+            page.locator("#whats-new-dismiss").click()
         expect(banner).to_be_hidden()
-        for _ in range(50):  # The bridge call completes while Playwright services the page.
-            if load_archive_config(archive).seen_notices:
-                break
-            page.wait_for_timeout(100)
         assert load_archive_config(archive).seen_notices == ["index-change"]
         assert json.loads(preferences.read_text(encoding="utf-8"))["whats_new_dismissed"] == ["app-change"]
         page.reload()

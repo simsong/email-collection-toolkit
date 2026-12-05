@@ -32,6 +32,7 @@ from mailarchiver.document_options import DocumentOptions
 from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.writer_lock import WriterLease
 from tests.test_end_to_end import mailbox_message_bytes
+from tests.deadlines import fail_after
 
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
@@ -147,7 +148,7 @@ def test_pst_supervisor_kills_silent_producer_and_retains_receipt(tmp_path: Path
     with closing(events):
         assert isinstance(next(events), ProgressEvent)
         marker = producer.with_suffix(".pid")
-        wait_for_path_state([marker], lambda: marker.exists() and bool(marker.stat().st_size), timeout=10)
+        wait_for_path_state([marker], lambda: marker.exists() and bool(marker.stat().st_size), timeout=fail_after(10))
         assert marker.exists() and marker.stat().st_size, "Configured producer did not start"
         pid = int(marker.read_text(encoding="ascii"))
         if sys.platform == "win32":
@@ -239,7 +240,7 @@ def test_content_failure_reports_after_unrelated_messages_finish(tmp_path: Path)
     cli(archive, "ingest", "--no-scan", "--workers", "1", "--defer-content",
         "--owner-names-file", str(owners), "--plugin-dir", str(root), str(source))
     failed = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive),
-                             "process", "--workers", "1"], capture_output=True, text=True, check=False, timeout=60)
+                             "process", "--workers", "1"], capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert failed.returncode != 0 and "fixture derived failure" in failed.stderr
     status = json.loads(cli(archive, "processing-status").stdout)
     assert status["failed"] == 1 and status["pending"] == 0
@@ -440,7 +441,7 @@ def test_cli_pst_partial_import_preserves_evidence_and_valid_records(tmp_path: P
     command = [sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest",
                scan_flag, "--owner-names-file", str(owners), str(source)]
     for _attempt in range(2):
-        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=fail_after(60))
         assert result.returncode != 0 and "PST extraction incomplete" in result.stderr
         with sqlite3.connect(archive / "archive.sqlite3") as db:
             assert db.execute("SELECT count(*) FROM messages").fetchone() == (11,)
@@ -495,7 +496,7 @@ def test_cli_attachment_text_bound_preserves_bytes(tmp_path: Path, content_type:
     archive, _source = ingest(tmp_path, raw, "--defer-content")
     configure(archive, processor, {"max_text_bytes": 32})
     failed = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process"],
-                            capture_output=True, text=True, check=False, timeout=30)
+                            capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert failed.returncode != 0 and "original content retained" in failed.stderr
     with sqlite3.connect(archive / "processing.sqlite3") as db:
         assert db.execute("SELECT count(*) FROM content_parts").fetchone() == (0,)
@@ -519,7 +520,7 @@ def test_cli_failed_reprocessing_removes_stale_search_content(tmp_path: Path) ->
         assert "staleattachmenttoken" in db.execute("SELECT content FROM attachment_fts").fetchone()[0]
     configure(archive, "text-index", {"max_text_bytes": 0})
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--reprocess"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "plugins.text-index.max_text_bytes" in result.stderr
     assert "Repair config.yaml" in result.stderr and "Traceback" not in result.stderr
     with sqlite3.connect(archive / "search.sqlite3") as db:
@@ -539,7 +540,7 @@ def test_cli_invalidation_failure_rolls_back_both_databases(tmp_path: Path) -> N
         jobs = db.execute("SELECT job_id,status FROM jobs").fetchall()
         evidence = db.execute("SELECT * FROM evidence").fetchall()
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "process", "--reprocess"],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0 and "fixture invalidation failure" in result.stderr
     with sqlite3.connect(archive / "processing.sqlite3") as db:
         assert db.execute("SELECT job_id,status FROM jobs").fetchall() == jobs
@@ -573,7 +574,7 @@ def test_cli_pst_failed_limits_record_exit_and_bound_evidence(tmp_path: Path, se
     owners = tmp_path / "owners.txt"
     owners.write_text("owner@example.test\n")
     result = subprocess.run([sys.executable, "-m", "mailarchiver", "--archive", str(archive), "ingest", "--no-scan", "--owner-names-file", str(owners), str(fixture)],
-                            capture_output=True, text=True, check=False, timeout=60)
+                            capture_output=True, text=True, check=False, timeout=fail_after(60))
     assert result.returncode != 0
     path, = (archive / "processing-pst").glob("*/receipt.json")
     receipt = ImportReceipt.model_validate_json(path.read_text())

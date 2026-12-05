@@ -8,6 +8,10 @@ waiting, checks already-set cancellation, and wakes its native wait so protected
 child cleanup runs. The cancellation hook holds only a weak reference to the wait
 resources. Ordinary external `threading.Event` callers remain cooperatively
 checked at host boundaries; GUI/standalone CLI use the notifying `ChangeEvent`.
+Cancellation regressions launch the base interpreter directly, avoiding Windows
+venv redirectors. They associate the reported PID with the owned `Popen` child
+before cancellation; exit observation and failure cleanup use only that reference.
+Teardown never looks up or kills a recorded PID after the child has been reaped.
 
 Current implementation and validation boundaries. Deferred feature designs
 live in [plans](../plans/README.md); historical evidence does not validate this revision.

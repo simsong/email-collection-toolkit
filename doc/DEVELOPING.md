@@ -55,9 +55,10 @@ Run any CLI command from the checkout with `uv run --locked ect COMMAND`. Set
 | `make lock` | After a version bump, refresh `uv.lock` and the research `research/name-matcher/uv.lock`, which pins the editable package version (`tests/test_lockfiles.py` checks both) |
 | `make check` | Ruff and Pylint, then ty and Pyright, then Rust, license and website checks, then both test suites |
 | `make check-static`, `make check-tests` | The static half and the test half; CI runs them as parallel jobs |
-| `make check-quick`, `make check-quick-tests`, `make test-quick` | The same without tests marked `slow` (real ClamAV/IMAP/PST runs and whole-import end-to-end, recovery and quit modules, and the Rust corpus import). Ordinary CI pushes run `check-quick-tests`; `[full-ci]` or `[release-ci]` in the commit message, or a manual "Run workflow" with full selected, runs `check-tests` |
+| `make check-quick`, `make check-quick-tests`, `make test-quick` | The same without tests marked `slow` (real ClamAV/IMAP/PST runs and whole-import end-to-end, recovery and quit modules, and the Rust corpus import). Ordinary CI pushes run `check-quick-tests`; `[full-ci]` or `[release-ci]` in the commit message, or a manual "Run workflow" with full selected, runs `check-tests` and also builds and tests the test-signed Windows payload (`[release-ci]` does so with public signing). After a successful payload build every Windows test step runs, so one run lists all Windows failures |
 | `make ruff`, `make lint`, `make types` | Individual static checks. Ruff must pass with zero diagnostics |
 | `make test`, `make test-e2e` | Unit suite and end-to-end suite |
+| `make test-storage-durability` | Flush/fallback and shared-reader publication tests plus native and Windows-targeted checks; native Windows cases skip elsewhere |
 | `make benchmark-import` | Time a synthetic import; see [below](#performance-benchmark) |
 | `make website-preview` | Serve the website at `127.0.0.1:1111` |
 | `make website-check`, `make website-download-check` | Website links and rendered download checks |
@@ -114,6 +115,9 @@ cancellation and shutdown behavior, plus native Cocoa subscriptions on macOS.
 .NET network subscriptions and registered callback dispatch without suspending the
 computer or changing its network. Branch CI runs that focused Windows gate;
 installed-package and real sleep/network-change acceptance remain separate checks.
+The shared Windows installer workflow runs `make test-storage-durability` before
+payload assembly for candidate, manual and tag builds, including real shared-reader
+replacement and fallback dispatch. A failed storage target stops packaging.
 `make test-frozen-lifecycle` requires macOS and builds a disposable PyInstaller
 executable with the production Python collection flags. It verifies native
 lifecycle adapter discovery, synthetic Workspace sleep/wake and subscription
@@ -294,6 +298,8 @@ environment variables. Legacy `MAILARCHIVER_CLAMD*` variables are unused.
 | `CI_DIAGNOSTICS`, `CI_DIAGNOSTICS_DIRECTORY` | Opt-in synthetic writer/OST test profiles (`1` enables); output directory, default `dist/ci-diagnostics` |
 | `MAILARCHIVER_PST_ACTIVITY_FILE` | Host-owned, newly created eight-byte PST work-counter snapshot; separates extraction liveness from batched diagnostic history |
 | `MAILARCHIVER_NATIVE_APPLICATION_E2E`, `MAILARCHIVER_NATIVE_GUI_E2E` | Opt into visible native tests; focus/menu acceptance requires an unlocked desktop |
+| `TEST_DRAGGING` | Set to exactly `1` only to reproduce a dragging bug report; enables marked browser/macOS adapter tests and Windows native OLE dragging. Leave unset for ordinary CI, candidate and release builds |
+| `MAILARCHIVER_TEST_DEADLINE_SCALE` | Multiplies test failure deadlines (`tests/deadlines.py`) and Playwright's assertion timeout. Defaults to 3 on Windows and 1 elsewhere; must be at least 1. Waits are event-driven, so a larger scale only lengthens failing runs |
 | `GITHUB_ENV`, `RUNNER_TEMP` | GitHub Actions environment handoff file and temporary area |
 | `GITHUB_REPOSITORY`, `GH_TOKEN`, `GITHUB_REF_NAME` | Release repository, API authorization, and tag being validated |
 | `SIGNING_IDENTITY` | Local macOS Developer ID signing identity |

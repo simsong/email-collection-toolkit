@@ -7,18 +7,19 @@ from email.header import Header
 import os
 import logging
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
-import time
 from threading import Thread, Barrier, Event
 from time import monotonic
 from datetime import UTC, datetime, timedelta
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel, Field
+from webview import Window
 
 from mailarchiver.file_events import wait_for_path_state
 from mailarchiver.__main__ import IngestRequest, run_ingest
@@ -31,10 +32,13 @@ from mailarchiver.archive_config import load_archive_config, save_archive_config
 from mailarchiver.imap_models import ImapAccount
 from mailarchiver.gui_service import describe_message, search_page
 from mailarchiver.owner_rules import OwnerRules
+from mailarchiver.owned_command import run_owned_command
+from mailarchiver.rebuild import RebuildProgress, RebuildResult, rebuild_archive
 from mailarchiver.standalone_verify import verify_archive
 from mailarchiver.writer_lock import ArchiveBusyError, WriterLease
 from tests.test_cli_processing import HEADER, cli
 from tests.test_processing import plugin
+from tests.deadlines import fail_after
 
 CHILD = (b"From: Child <child@sub.example.ac.uk>\r\nTo: owner@example.test\r\n"
          b"Message-ID: <gui-child@example.test>\r\nDate: Wed, 03 Jan 2024 12:00:00 +0000\r\n"
@@ -43,6 +47,8 @@ RAW = HEADER + (b'Content-Type: multipart/mixed; boundary="mix"\r\n\r\n'
     b'--mix\r\nContent-Type: text/plain\r\n\r\nparenttoken\r\n-- \r\nsignature@dept.example.ac.uk\r\nsender@lab.example.ac.uk\r\nsignature@dept.example.ac.uk\r\n'
     b'--mix\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename="child.eml"\r\n\r\n'
     + CHILD + b'\r\n--mix--\r\n')
+# Covers fixture import, the whole rebuild and teardown in a child process; scaled for slow hosts.
+REBUILD_TEST_TIMEOUT = fail_after(30)
 
 
 def build_deferred_archive(root: Path) -> Path:
@@ -67,9 +73,42 @@ def wait_for_import(api: GuiApi) -> None:
     assert api.document is not None
     job = api.document.ingest_job
     if job is not None:
-        assert job.finished.wait(30), "GUI background processing did not finish"
+        assert job.finished.wait(fail_after(30)), "GUI background processing did not finish"
     # A quick successful job may already have released its document reservation.
     # Callers still assert durable completion, output and application notices.
+
+
+class RebuildCheckpoint:
+    """Observe real progress; optionally hold the first checkpoint until the test releases it."""
+
+    def __init__(self, *, hold: bool = False) -> None:
+        self.entered, self.release = Event(), Event()
+        self.progress: list[RebuildProgress] = []
+        if not hold:
+            self.release.set()
+
+    def __call__(self, archive: Path, *, workers: int, observer: Callable[[RebuildProgress], None],
+                 should_stop: Callable[[], bool], application_version: str) -> RebuildResult:
+        def observe(progress: RebuildProgress) -> None:
+            self.progress.append(progress.model_copy())
+            observer(progress)
+            self.entered.set()
+            assert self.release.wait(fail_after(30)), "test did not release the rebuild checkpoint"
+
+        return rebuild_archive(archive, workers=workers, observer=observe, should_stop=should_stop,
+                               application_version=application_version)
+
+
+def run_rebuild_probe(case: Literal["progress", "cancel"], root: Path) -> None:
+    """Contain the entire real rebuild, including a potentially wedged thread's cleanup."""
+    try:
+        result = run_owned_command([sys.executable, "-m", "tests.rebuild_probe", case, str(root)],
+                                   timeout=REBUILD_TEST_TIMEOUT)
+    except RuntimeError as error:
+        trace = root / "rebuild-timeout.txt"
+        details = trace.read_text(encoding="utf-8") if trace.exists() else "Probe did not initialize."
+        raise AssertionError(f"Rebuild probe failed: {error}\n{details}") from error
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_revalidate_menu_writes_report_and_opens_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -88,7 +127,7 @@ def test_revalidate_menu_writes_report_and_opens_it(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(gui_app, "open_export", fake_open)
     try:
         assert app.revalidate_active_archive()
-        assert done.wait(30), "the validation report was not opened"
+        assert done.wait(fail_after(30)), "the validation report was not opened"
         assert opened[0].suffix == ".html" and opened[0].is_file()
         assert "Archive validation report" in opened[0].read_text(encoding="utf-8")
         assert any("Validation of" in notice.message for notice in app.window_notices(None))
@@ -99,21 +138,26 @@ def test_revalidate_menu_writes_report_and_opens_it(tmp_path: Path, monkeypatch:
 
 def test_rebuild_databases_swaps_databases_with_byte_progress(tmp_path: Path) -> None:
     """SEARCH: File > Rebuild Databases rebuilds catalog and index into new files, keeps .old, shows bytes."""
+    run_rebuild_probe("progress", tmp_path)
+
+
+def rebuild_progress_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the actual progress/publication assertions under the outer process deadline."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
     assert api.document is not None
     before = {name: (archive / name).stat().st_ino for name in ("archive.sqlite3", "search.sqlite3")}
-    seen: list[dict[str, object]] = []
+    checkpoint = RebuildCheckpoint(hold=True)
+    monkeypatch.setattr("mailarchiver.gui_app.rebuild_archive", checkpoint)
     # The confirmation dialog is native UI; the background work after it is real.
-    worker = Thread(target=app._rebuild_archive, args=(api, api.document, archive))  # pylint: disable=protected-access
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        worker.start()
-        while worker.is_alive():
-            rebuild = api.ingest_overview()["rebuild"]
-            if rebuild is not None:
-                seen.append(rebuild)
-            time.sleep(0.005)
-        worker.join()
+        worker = pool.submit(app._rebuild_archive, api, api.document, archive)
+        assert checkpoint.entered.wait(fail_after(30)), "rebuild did not publish byte progress"
+        status = GuiIngestOverview.model_validate(api.ingest_overview()).rebuild
+        assert status is not None and isinstance(status.total_bytes, int)
+        checkpoint.release.set()
+        worker.result(timeout=fail_after(30))
         wait_for_import(api)
         assert any("Rebuilt the databases" in notice.message for notice in app.window_notices(None)), \
             [notice.message for notice in app.window_notices(None)]
@@ -122,30 +166,37 @@ def test_rebuild_databases_swaps_databases_with_byte_progress(tmp_path: Path) ->
             assert (archive / f"{name}.old").stat().st_ino == inode
             assert (archive / name).stat().st_ino != inode
         assert not list(archive.glob("*.sqlite3.new.*"))
-        assert all(isinstance(item["total_bytes"], int) for item in seen)
+        assert checkpoint.progress and all(isinstance(item.total_bytes, int) for item in checkpoint.progress)
     finally:
+        checkpoint.release.set()
+        pool.shutdown(wait=True, cancel_futures=True)
         api.close()
         app.shutdown()
 
 
 def test_activity_suspend_and_continue_control_a_rebuild(tmp_path: Path) -> None:
     """DESKTOP: Activity's Suspend stops a running rebuild (databases unchanged); Continue starts it again."""
+    run_rebuild_probe("cancel", tmp_path)
+
+
+def rebuild_cancellation_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the real cancellation/restart assertions with owned process containment."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
     assert api.document is not None
     activity = IngestWindowApi(archive, application=app, document=api.document)
     before = (archive / "archive.sqlite3").read_bytes()
-    worker = Thread(target=app._rebuild_archive, args=(api, api.document, archive))  # pylint: disable=protected-access
+    checkpoint = RebuildCheckpoint(hold=True)
+    monkeypatch.setattr("mailarchiver.gui_app.rebuild_archive", checkpoint)
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        worker.start()
-        deadline = time.monotonic() + 30
-        while not app.rebuild_running(api.document):
-            assert worker.is_alive() and time.monotonic() < deadline, "rebuild did not start"
-            time.sleep(0.001)
+        worker = pool.submit(app._rebuild_archive, api, api.document, archive)
+        assert checkpoint.entered.wait(fail_after(30)), "rebuild did not reach its first progress checkpoint"
         running = GuiIngestHistory.model_validate(activity.history())
         assert running.active and running.stop_label == "Cancel"  # A rebuild cannot resume part-way.
         assert activity.suspend_import()
-        worker.join(60)
+        checkpoint.release.set()
+        worker.result(timeout=fail_after(30))
         assert not app.rebuild_running(api.document)
         assert (archive / "archive.sqlite3").read_bytes() == before
         stopped = GuiIngestHistory.model_validate(activity.history())
@@ -154,17 +205,17 @@ def test_activity_suspend_and_continue_control_a_rebuild(tmp_path: Path) -> None
         assert stopped.stop_label == "Suspend"
 
         assert activity.resume_import()
-        deadline = time.monotonic() + 60
-        while True:
-            history = GuiIngestHistory.model_validate(activity.history())
-            if not history.active and history.statuses[0].state == "completed":
-                break
-            assert time.monotonic() < deadline, history.statuses[0].state
-            time.sleep(0.05)
+        with app._lock:
+            rebuild, = (future for future, task in app._tasks.items() if task.name == "Rebuild databases")
+        rebuild.result(timeout=fail_after(30))  # The command queues processor replay after publishing database completion.
         wait_for_import(api)
+        history = GuiIngestHistory.model_validate(activity.history())
+        assert not history.active and history.statuses[0].state == "completed"
         assert (archive / "archive.sqlite3.old").read_bytes() == before
-        assert not GuiIngestHistory.model_validate(activity.history()).can_resume
+        assert not history.can_resume
     finally:
+        checkpoint.release.set()
+        pool.shutdown(wait=True, cancel_futures=True)
         api.close()
         app.shutdown()
 
@@ -194,14 +245,14 @@ def test_quit_during_rebuild_warns_that_it_aborts_the_rebuild(tmp_path: Path, mo
 
     def held_rebuild(archive: Path, **options: Any) -> Any:
         hold.set()
-        assert release.wait(30), "test did not release the rebuild"
+        assert release.wait(fail_after(30)), "test did not release the rebuild"
         return real_rebuild(archive, **options)
 
     monkeypatch.setattr(gui_app, "rebuild_archive", held_rebuild)
     worker = Thread(target=app._rebuild_archive, args=(api, api.document, archive))  # pylint: disable=protected-access
     try:
         worker.start()
-        assert hold.wait(30) and app.has_active_rebuild()
+        assert hold.wait(fail_after(30)) and app.has_active_rebuild()
         app.request_quit()
         (title, message, buttons), = asked
         assert title == "Abort rebuild and quit?" and "aborts the database rebuild" in message
@@ -211,7 +262,7 @@ def test_quit_during_rebuild_warns_that_it_aborts_the_rebuild(tmp_path: Path, mo
         if not confirm:
             app.suspend_import(api.document)
         release.set()
-        worker.join(60)
+        worker.join(fail_after(60))
         api.close()
         app.shutdown()
     assert not worker.is_alive()
@@ -246,16 +297,18 @@ def test_sources_tab_checkbox_and_imap_config_use_the_writer_lease(tmp_path: Pat
         app.shutdown()
 
 
-def test_opening_an_open_archive_raises_its_native_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_opening_an_open_archive_raises_its_native_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str,
+) -> None:
     """DESKTOP: File Open, Open Recent and Finder opens raise the archive's window rather than adding a copy."""
     archive = build_deferred_archive(tmp_path)
     app, api = open_headless(archive, tmp_path / "preferences.json")
 
-    class NativeWindow:
-        # Native-window protocol boundary only; the controller and application routing are real.
-        uid = "open-archive-fixture"
-
+    class NativeWindow(Window):
+        # Keep SDK state/events real; observe only the OS-backed restore/show boundary.
         def __init__(self) -> None:
+            super().__init__("open-archive-fixture", "Archive fixture", url=None)
             self.raised = 0
 
         def restore(self) -> None:
@@ -271,11 +324,14 @@ def test_opening_an_open_archive_raises_its_native_window(tmp_path: Path, monkey
     monkeypatch.setattr(app, "create_search_window",
                         lambda *_args, **_kwargs: pytest.fail("an open archive must not get a second window"))
     try:
-        assert app.open_document(archive) is api
-        assert app.open_recent_document(archive)
-        assert app.handle_open_documents((archive,)) == []
-        assert native.raised == 3
-        assert api.document is not None and api.document.window_ids == (api.search_window.window_id,)
+        with monkeypatch.context() as platform_boundary:
+            platform_boundary.setattr(sys, "platform", platform)
+            assert app.open_document(archive) is api
+            assert app.open_recent_document(archive)
+            assert app.handle_open_documents((archive,)) == []
+            assert native.raised == 3
+            assert api.document is not None and api.document.window_ids == (api.search_window.window_id,)
+            assert len(native.events.shown) == len(native.events.closed) == int(platform == "win32")
     finally:
         app._apis.clear()
         api.window = None
@@ -305,7 +361,7 @@ def test_status_line_click_raises_activity_window_even_when_its_page_is_slow(tmp
             assert "selectIngest" in script
             self.raised_before_script = self.raised
             blocked.set()
-            release.wait(10)
+            release.wait(fail_after(10))
 
     native = ActivityWindow()
     assert api.document is not None
@@ -314,7 +370,7 @@ def test_status_line_click_raises_activity_window_even_when_its_page_is_slow(tmp
     app._ingest_apis[api.document.descriptor.document_id] = activity
     try:
         assert app.open_ingest_window(api.document, "some-status")
-        assert blocked.wait(5), "the selection was not delivered"
+        assert blocked.wait(fail_after(5)), "the selection was not delivered"
         assert native.raised == native.raised_before_script == 1
     finally:
         release.set()
@@ -380,7 +436,7 @@ def test_reused_setup_retires_observer_without_holding_its_callback_lock(tmp_pat
 
     def changed() -> None:
         entered.set()
-        assert release.wait(5), "Observer fixture was not released"
+        assert release.wait(fail_after(5)), "Observer fixture was not released"
         app._status_changed()  # Acquires the actual application registry lock.
         completed.set()
 
@@ -389,7 +445,7 @@ def test_reused_setup_retires_observer_without_holding_its_callback_lock(tmp_pat
     observer.changed = changed
     try:
         (archive / "status" / "observer-ready").write_bytes(b"ready")
-        assert entered.wait(5), "Actual filesystem notification did not enter the callback"
+        assert entered.wait(fail_after(5)), "Actual filesystem notification did not enter the callback"
         app.controller.close_window(api.search_window.window_id)
         app.show_setup()
         assert completed.is_set() and not observer.thread.is_alive()
@@ -410,7 +466,7 @@ def test_failed_observer_retirement_keeps_ownership_for_retry(tmp_path: Path, mo
 
     def changed() -> None:
         entered.set()
-        assert release.wait(5), "Blocked observer fixture was not released"
+        assert release.wait(fail_after(5)), "Blocked observer fixture was not released"
 
     app._watch_status(api.document)
     key = api.document.descriptor.document_id
@@ -419,7 +475,7 @@ def test_failed_observer_retirement_keeps_ownership_for_retry(tmp_path: Path, mo
     join = observer.thread.join
     try:
         (archive / "status" / "observer-ready").write_bytes(b"ready")
-        assert entered.wait(5)
+        assert entered.wait(fail_after(5))
         app.controller.close_window(api.search_window.window_id)
         # Force only the failing join budget to zero; the native thread stays genuinely blocked.
         with monkeypatch.context() as deadline:
@@ -445,15 +501,15 @@ def test_busy_close_publishes_warning_without_status_read_or_command_worker(
     app, api = open_headless(build_deferred_archive(tmp_path), tmp_path / "preferences.json")
     assert api.document is not None and api.document.path is not None and api.search_window is not None
     for future in tuple(app._tasks):
-        future.result(timeout=5)
+        future.result(timeout=fail_after(5))
     occupied, release, published = Barrier(9), Event(), Event()
 
     def hold() -> None:
-        occupied.wait(timeout=10)
-        assert release.wait(10), "Busy command fixture was not released"
+        occupied.wait(timeout=fail_after(10))
+        assert release.wait(fail_after(10)), "Busy command fixture was not released"
 
     commands = [app._submit_task("quiet command", hold) for _ in range(8)]
-    occupied.wait(timeout=10)
+    occupied.wait(timeout=fail_after(10))
     original = app._status_changed
 
     def delivered() -> None:
@@ -468,7 +524,7 @@ def test_busy_close_publishes_warning_without_status_read_or_command_worker(
         with app._lock:
             assert not app._can_close_search_window(api.search_window.window_id)
             assert not published.is_set(), "Native Close waited for the application lock"
-        assert published.wait(5), "Close warning required unrelated progress or a status read"
+        assert published.wait(fail_after(5)), "Close warning required unrelated progress or a status read"
         with app._lock:
             assert len(app._notices) == 1 and app._notices[0].window_id == api.search_window.window_id
             assert "Cannot close window" in app._notices[0].message
@@ -476,7 +532,7 @@ def test_busy_close_publishes_warning_without_status_read_or_command_worker(
         release.set()
         for command in commands:
             assert command is not None
-            command.result(timeout=5)
+            command.result(timeout=fail_after(5))
         app.controller.finish_ingest(api.document.descriptor.document_id, job.operation_id, published=False)
         api.close()
         app.shutdown()
@@ -509,7 +565,7 @@ def test_import_failure_stays_in_owning_window(tmp_path: Path, transfer_owner: s
     def gated_finish(document_id: str, operation_id: str, *, published: bool) -> IngestCompletion:
         # Pause only this concurrency boundary; the real finalizer still owns the lock, lease and result.
         finishing.set()
-        assert finish_release.wait(10)
+        assert finish_release.wait(fail_after(10))
         return original_finish(document_id, operation_id, published=published)
 
     def fail_native_refresh(_window_ids: tuple[str, ...]) -> None:
@@ -517,8 +573,8 @@ def test_import_failure_stays_in_owning_window(tmp_path: Path, transfer_owner: s
         raise RuntimeError("native refresh fixture")
 
     def block() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(30)
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(30))
 
     # Only the native injection boundary is recorded; import, files, futures and controller remain real.
     class NoticeWindow(BaseModel):
@@ -534,7 +590,7 @@ def test_import_failure_stays_in_owning_window(tmp_path: Path, transfer_owner: s
             monkeypatch.setattr(app, "_refresh_search_windows", fail_native_refresh)
         for _ in range(8):
             assert app._submit_task("notice fixture", block) is not None
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         assert app.start_import(owner, [first / "input.eml"], scan_policy="not-scanned",
                                 owner_rules=OwnerRules(include=["owner@example.test"]))
         job = owner.document.ingest_job
@@ -545,16 +601,16 @@ def test_import_failure_stays_in_owning_window(tmp_path: Path, transfer_owner: s
             app.controller.close_window(owner.search_window.window_id)
         release.set()
         if transfer_owner == "finishing":
-            assert finishing.wait(10)
+            assert finishing.wait(fail_after(10))
             app.controller.close_window(owner.search_window.window_id)
             finish_release.set()
-        assert job.finished.wait(30)
+        assert job.finished.wait(fail_after(30))
         for future in futures:
             if refresh_failure:
                 with pytest.raises(RuntimeError, match="native refresh fixture"):
-                    future.result(timeout=10)
+                    future.result(timeout=fail_after(10))
             else:
-                future.result(timeout=10)
+                future.result(timeout=fail_after(10))
         target = owner if transfer_owner == "none" else sibling
         assert target.search_window is not None
         failures = [notice for notice in app.notices() if notice.severity == "error"]
@@ -616,7 +672,7 @@ def test_background_failure_retains_window_scope(tmp_path: Path) -> None:
         future = app._submit_task("Scoped command", fail, window_id=api.search_window.window_id)
         assert future is not None
         with pytest.raises(ValueError, match="scoped command fixture"):
-            future.result(timeout=5)
+            future.result(timeout=fail_after(5))
         assert any(notice["severity"] == "error" for notice in api.status()["notices"])
         assert not app.window_notices(None)
     finally:
@@ -889,14 +945,14 @@ rank=60
         assert api.resume_processing(False, True)
         job = api.document.ingest_job
         assert job is not None and job.kind == "content"
-        wait_for_path_state([plugin / "entered"], (plugin / "entered").exists, timeout=10)
+        wait_for_path_state([plugin / "entered"], (plugin / "entered").exists, timeout=fail_after(10))
         assert (plugin / "entered").exists()
         assert not app.has_active_ingest()
         started = monotonic()
         app.request_quit()  # No native confirmation is invoked for content-only work.
         assert monotonic() - started < 1
-        assert job.finished.wait(10)
-        assert exited.wait(5)
+        assert job.finished.wait(fail_after(10))
+        assert exited.wait(fail_after(5))
         assert api.document.ingest_job is None and unfinished_work(archive).incomplete
         assert not any(notice.severity == "error" for notice in app.notices()), app.notices()
     finally:
@@ -1245,13 +1301,13 @@ def test_quit_cancels_queued_import_and_releases_its_lease(tmp_path: Path) -> No
     occupied = Barrier(9)
 
     def block() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(10), "fixture release deadline expired"
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(10)), "fixture release deadline expired"
 
     try:
         for _ in range(8):
             assert app._submit_task("occupied command", block) is not None
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         before = unfinished_work(archive)
         assert api.resume_processing(False, True)
         assert api.document is not None and api.document.ingest_job is not None

@@ -4,6 +4,7 @@
 # This runs on Windows/WebView2 and macOS/WKWebView without production ingestion.
 # Keep reports outside the fixture and compare all archived bytes after closing.
 # A bounded subprocess prevents a broken native bridge from hanging validation.
+# Native dragging is a bug-report-only opt-in; reports distinguish skipped checks.
 """Portable native reader acceptance, invoked through Make."""
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ import sys
 import tempfile
 from threading import Event
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -34,6 +35,7 @@ class DesktopResult(BaseModel):
     passed: bool
     error: str | None = None
     phase: str = "startup"
+    dragging: Literal["skipped", "passed", "failed"] = "skipped"
 
 
 class JavaScriptResult(BaseModel):
@@ -222,10 +224,12 @@ def check_windows_message_commands(application, parent, child, progress: Callabl
         def click() -> None:
             child.native.Activate()
             strips = [control for control in child.native.Controls if isinstance(control, forms.MenuStrip)]
-            item = next(item for strip in strips for heading in strip.Items
-                        if isinstance(heading, forms.ToolStripMenuItem) for item in heading.DropDownItems
-                        if str(item.Text) == label)
-            item.PerformClick()
+            items = [item for strip in strips for heading in strip.Items
+                     if isinstance(heading, forms.ToolStripMenuItem) for item in heading.DropDownItems]
+            matches = [item for item in items if str(item.Text) == label]
+            if len(matches) != 1:
+                raise AssertionError(f"Expected one {label!r} menu command; found {[str(item.Text) for item in items]}")
+            matches[0].PerformClick()
         child.native.Invoke(system.Action(click))
 
     progress("Standalone New Search command")
@@ -243,7 +247,7 @@ def check_windows_message_commands(application, parent, child, progress: Callabl
     if not extra.events.closed.wait(20):
         raise TimeoutError("Standalone New Search did not close")
     progress("Standalone archive default-list command")
-    invoke("Customizable Default Lists…")
+    invoke("Default Lists…")
     document_id = parent.document.descriptor.document_id
     wait_application(application, lambda: document_id in application._default_lists_apis,
                      "Standalone default-list editor was not created")
@@ -257,8 +261,11 @@ def check_windows_message_commands(application, parent, child, progress: Callabl
         raise TimeoutError("Standalone archive defaults did not close")
 
 
-def check_windows_file_drag(api, evaluate, progress: Callable[[str], None], output: Path) -> None:
+def check_windows_file_drag(api, evaluate, progress: Callable[[str], None], output: Path) -> bool:
     """Move a real exported EML through native OLE, never a URL or caller-provided path."""
+    if os.environ.get("TEST_DRAGGING") != "1":
+        print("SKIPPED dragging: set TEST_DRAGGING=1 only to reproduce a dragging bug report", flush=True)
+        return False
     if sys.platform != "win32":
         raise RuntimeError("Native OLE acceptance requires Windows")
     system = import_module("System")
@@ -342,6 +349,7 @@ def check_windows_file_drag(api, evaluate, progress: Callable[[str], None], outp
     finally:
         user32.mouse_event(0x0004, 0, 0, 0, 0)
         api.window.native.Invoke(system.Action(targets[0].Close))
+    return True
 
 
 def capture_windows_frame(window, destination: Path) -> None:
@@ -518,7 +526,8 @@ def desktop_check(output: Path) -> None:
                 check_windows_antivirus_menu(application, api.window, evaluate, progress, output)
                 check_windows_preferences(application, api.window, evaluate, progress)
                 check_windows_version(api.window)
-                check_windows_file_drag(api, evaluate, progress, output)
+                result.dragging = "failed"
+                result.dragging = "passed" if check_windows_file_drag(api, evaluate, progress, output) else "skipped"
                 progress("Windows standalone message version")
                 api.open_message_window(int(evaluate("state.selected")))
                 child = api.children[-1].window

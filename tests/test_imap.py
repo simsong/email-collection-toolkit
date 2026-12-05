@@ -32,7 +32,7 @@ from threading import Barrier, Event
 
 import pytest
 
-from mailarchiver.file_events import wait_for_path_state
+from mailarchiver.file_events import wait_for_path_state, wait_process_exit
 from mailarchiver.change_signal import ChangeEvent
 from mailarchiver.__main__ import IngestRequest, run_ingest
 from mailarchiver.application import create_empty_archive
@@ -61,6 +61,7 @@ from mailarchiver.owner_rules import OwnerRules
 from mailarchiver.plugin_api import MailContainer, MailObject, PluginContext, ProgressEvent, SourceObservation, SourceReference, SourceSpec
 
 from tests.imap_fixture import DisposableImap, FixtureKeyring, ImapFault, InterruptibleImap, Utf8Imap
+from tests.deadlines import fail_after
 
 # Real services, subprocesses or whole imports: run in the full CI tier only (make check-tests).
 pytestmark = pytest.mark.slow
@@ -435,7 +436,7 @@ def test_ect_imap_credentials_only_uses_dispatcher_without_archive_writes(tmp_pa
         environment = os.environ.copy()
         environment[SSL_CERT_FILE_ENV] = str(server.certificate)
         result = subprocess.run([sys.executable, "-c", driver, "imap", "--archive", str(archive), "--check-credentials"],
-                                env=environment, capture_output=True, text=True, check=False, timeout=30)
+                                env=environment, capture_output=True, text=True, check=False, timeout=fail_after(30))
         assert result.returncode == 0 and "authentication succeeded" in result.stdout, result.stderr
         assert set(archive.iterdir()) == {archive / "config.yaml"}
         assert (archive / "config.yaml").read_bytes() == before
@@ -595,11 +596,11 @@ def test_imap_connection_cap_preserves_processing_workers(imap_archive: Path, im
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(run_ingest, request, terminal=False)
         try:
-            assert imap_inbox.connections_ready.wait(15), f"{connections} acquisition sessions were not admitted"
+            assert imap_inbox.connections_ready.wait(fail_after(15)), f"{connections} acquisition sessions were not admitted"
             assert not future.done()
         finally:
             imap_inbox.release_bodies()
-        future.result(timeout=30)
+        future.result(timeout=fail_after(30))
     assert imap_inbox.peak_connections == connections
     assert read_ingest_history(imap_archive).statuses[0].configured_workers == 16
     assert resume_request(imap_archive, False, True).workers == 16
@@ -630,14 +631,14 @@ def test_connection_backoff_cli_reports_reason_and_ctrl_c_checkpoints(imap_archi
         process = subprocess.Popen([sys.executable, "-c", driver, *arguments], stdout=log, stderr=log, start_new_session=True)
         try:
             marker = "IMAP server busy; retrying in 60s:"
-            wait_for_path_state([output], lambda: marker in output.read_text(), timeout=10)
+            wait_for_path_state([output], lambda: marker in output.read_text(), timeout=fail_after(10))
             assert totals(imap_archive).archived == 0
             os.killpg(process.pid, signal.SIGINT)
             assert process.wait(timeout=3) == 130, output.read_text()
         finally:
             if process.poll() is None:
                 process.kill()
-                process.wait(timeout=5)
+                process.wait(timeout=fail_after(5))
     diagnostic = output.read_text()
     assert diagnostic.count(marker) == 1 and "Too many simultaneous connections" in diagnostic
     assert "Traceback" not in diagnostic and "demopass" not in diagnostic
@@ -756,15 +757,15 @@ def test_gui_background_ingests_three_inbox_messages_and_indexes_them(imap_archi
     occupied = Barrier(9)
 
     def block() -> None:
-        occupied.wait(timeout=5)
-        assert release.wait(10), "fixture release deadline expired"
+        occupied.wait(timeout=fail_after(5))
+        assert release.wait(fail_after(10)), "fixture release deadline expired"
 
     try:
         # Suspend before preflight has saved processing settings, then resume the
         # exact accepted request. This also proves suspension does not quit.
         for _ in range(8):
             assert app._submit_task("pause fixture", block) is not None
-        occupied.wait(timeout=5)
+        occupied.wait(timeout=fail_after(5))
         assert app.start_import(api, [], processing_request=request)
         assert api.document is not None and api.document.ingest_job is not None
         job = api.document.ingest_job
@@ -773,7 +774,7 @@ def test_gui_background_ingests_three_inbox_messages_and_indexes_them(imap_archi
         assert controls.history()["suspending"]
         assert not controls.resume_import()
         release.set()
-        assert job.finished.wait(20)
+        assert job.finished.wait(fail_after(20))
         assert api.document.ingest_job is None
         assert controls.history()["can_resume"]
         with WriterLease.acquire(imap_archive, api.document.descriptor.identity, "pause fixture", "paused", "test"):
@@ -893,7 +894,7 @@ def test_host_down_is_a_resumable_transport_interruption(wrapped: bool) -> None:
             raise
     except (OSError, imaplib.IMAP4.abort) as error:
         assert connection_interrupted(error)
-        with pytest.raises(ImapPaused, match="IMAP connection was interrupted.*use Resume"):
+        with pytest.raises(ImapPaused, match="IMAP connection was interrupted.*use Continue"):
             session.__exit__(type(error), error, error.__traceback__)
 
 
@@ -934,7 +935,7 @@ def test_shared_cli_login_rejection_has_no_traceback(imap_archive: Path, imap_in
                  ["--archive", str(imap_archive), "ingest", "--no-scan", "--workers", "1",
                   imap_locator(imap_archive, imap_inbox.account, 1)])
     result = subprocess.run([sys.executable, "-c", driver, *arguments],
-        capture_output=True, text=True, check=False, timeout=30)
+        capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert result.returncode == 1
     assert "IMAP authentication failed" in result.stderr and "Traceback" not in result.stderr
     assert "--set-password" in result.stderr
@@ -964,7 +965,7 @@ def test_shared_cli_login_reason_survives_long_account_names(tmp_path: Path, sho
             driver = driver.replace("raise SystemExit(main())", "sys.argv[0] = 'ect-import'\nraise SystemExit(main())")
         arguments = ([] if shortcut else ["import"]) + ["--archive", str(archive), "--imap", "--no-scan", "--workers", "1"]
         result = subprocess.run([sys.executable, "-c", driver, *arguments], env=os.environ | {SSL_CERT_FILE_ENV: str(server.certificate)},
-                                capture_output=True, text=True, check=False, timeout=30)
+                                capture_output=True, text=True, check=False, timeout=fail_after(30))
         assert result.returncode == (75 if paused else 1) and "Traceback" not in result.stderr
         if paused:
             assert "use Continue when connected" in result.stderr
@@ -1247,15 +1248,15 @@ def test_cli_ctrl_c_checkpoints_and_next_invocation_resumes(tmp_path: Path, imap
                     row = database.execute("SELECT sha256 FROM messages ORDER BY message_pk LIMIT 1").fetchone()
                 return bool(row and not (archive / "objects" / row[0]).exists())
             released = wait_for_path_state([archive / "status", archive / "objects"],
-                                           released_first, timeout=120)
+                                           released_first, timeout=fail_after(120))
             assert 0 < totals(archive).archived < 80, (tmp_path / "interrupted.log").read_text()
             assert released, "first committed message remained cached while download continued"
-            assert server.fetch_paused.wait(10), "No real body request reached the server gate"
+            assert server.fetch_paused.wait(fail_after(10)), "No real body request reached the server gate"
             os.killpg(process.pid, signal.SIGINT)
             wait_for_path_state([tmp_path / "interrupted.log"], lambda: "Interrupted; stopping downloads and saving progress…" in
-                                (tmp_path / "interrupted.log").read_text(), timeout=10)
+                                (tmp_path / "interrupted.log").read_text(), timeout=fail_after(10))
             server.release_bodies()
-            assert process.wait(timeout=30) == 130, (tmp_path / "interrupted.log").read_text()
+            assert process.wait(timeout=fail_after(30)) == 130, (tmp_path / "interrupted.log").read_text()
         interrupted_log = (tmp_path / "interrupted.log").read_text()
         assert "Traceback" not in interrupted_log and "Exception ignored" not in interrupted_log
         assert "SpawnProcess" not in interrupted_log
@@ -1268,7 +1269,7 @@ def test_cli_ctrl_c_checkpoints_and_next_invocation_resumes(tmp_path: Path, imap
         assert len(saved) == 1 and saved[0].archived == partial
         assert saved[0].duplicates == 0 and not saved[0].interruption_estimated
         assert account.username in saved[0].sources[0] and account.server in saved[0].sources[0]
-        resumed = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, timeout=60)
+        resumed = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, timeout=fail_after(60))
         assert resumed.returncode == 0, resumed.stderr.decode()
         assert totals(archive).archived == 80
         assert totals(archive).duplicates == 0
@@ -1322,10 +1323,11 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
 
     def answer(marker: bytes, value: bytes) -> None:
         nonlocal transcript
-        deadline = time.monotonic() + 10
-        while not transcript.endswith(marker) and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.1)[0]:
-                transcript += os.read(master, 65536)
+        deadline = time.monotonic() + fail_after(10)
+        while not transcript.endswith(marker):
+            remaining = deadline - time.monotonic()
+            assert remaining > 0 and select.select([master], [], [], remaining)[0], transcript.decode(errors="replace")
+            transcript += os.read(master, 65536)
         assert transcript.endswith(marker), transcript.decode(errors="replace")
         os.write(master, value + b"\n")
 
@@ -1334,22 +1336,33 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
             assert client.append("INBOX", None, None, b"Subject: new archive\r\n\r\ncomplete\r\n")[0] == "OK"
         process = subprocess.Popen([sys.executable, "-c", CLI_DRIVER, "--new", str(archive), "--no-scan"],
             cwd=ROOT, env=environment, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        os.close(slave)
+        slave = -1  # Only the child keeps the terminal open, so its exit produces EOF/EIO.
         answer(b"IMAP server: ", b"localhost")
         answer(b"Port [993]: ", str(account.port).encode())
         answer(b"TLS mode (implicit/starttls) [implicit]: ", b"")
         answer(b"Username: ", b"demouser")
         answer(b"Password or app password (stored in the OS keyring): ", b"demopass")
-        deadline = time.monotonic() + 20
-        while process.poll() is None and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.1)[0]:
-                transcript += os.read(master, 65536)
+        deadline = time.monotonic() + fail_after(20)
+        while True:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0 and select.select([master], [], [], remaining)[0], transcript.decode(errors="replace")
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno == errno.EIO:  # POSIX PTYs report closed slave descriptors this way.
+                    break
+                raise
+            if not chunk:
+                break
+            transcript += chunk
         assert process.wait(timeout=2) == 0, transcript.decode(errors="replace")
         assert b"demopass" not in transcript
         assert "demopass" not in (archive / "config.yaml").read_text()
         assert load_archive_config(archive).imap_sources[0].username == "demouser"
         assert totals(archive).archived == 1
         refused = subprocess.run([sys.executable, "-c", CLI_DRIVER, "--new", str(archive), "--no-scan"],
-            cwd=ROOT, env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+            cwd=ROOT, env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=fail_after(10))
         assert refused.returncode == 1
         assert b"archive already exists" in refused.stderr
         assert totals(archive).archived == 1
@@ -1358,7 +1371,8 @@ def test_cli_new_archive_prompts_save_secret_and_run(tmp_path: Path, imap_server
             process.kill()
             process.wait()
         os.close(master)
-        os.close(slave)
+        if slave >= 0:
+            os.close(slave)
 
 
 @pytest.mark.parametrize(("wire", "expected"), [
@@ -1399,7 +1413,7 @@ finally:
     server.close()
 """
     result = subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=ROOT,
-                            capture_output=True, text=True, check=False, timeout=30)
+                            capture_output=True, text=True, check=False, timeout=fail_after(30))
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -1642,28 +1656,21 @@ def test_scratch_verification_worker_is_owned_and_bounded(imap_archive: Path, tm
 @pytest.mark.skipif(os.name == "nt", reason="POSIX owner-death containment; Windows uses the existing job boundary")
 def test_scratch_owner_death_reaps_utility(tmp_path: Path) -> None:
     """ACQUISITION: the same owned-command boundary used by evaluation reaps an abruptly orphaned child."""
-    from mailarchiver.file_events import process_alive
     marker = tmp_path / "utility.pid"
     utility = "from pathlib import Path; import os; from threading import Event; " + \
-        f"Path({str(marker)!r}).write_text(str(os.getpid())); Event().wait()"
+        f"Path({str(marker)!r}).write_text(str(os.getpid())); Event().wait(60)"
     owner = f"from mailarchiver.owned_command import run_owned_command; run_owned_command({[sys.executable, '-c', utility]!r}, timeout=300)"
     parent = subprocess.Popen([sys.executable, "-c", owner])
-    child_pid = None
     try:
-        wait_for_path_state([marker], lambda: marker.exists() and marker.stat().st_size > 0, timeout=10)
+        wait_for_path_state([marker], lambda: marker.exists() and marker.stat().st_size > 0, timeout=fail_after(10))
         child_pid = int(marker.read_text())
         parent.terminate()
-        parent.wait(timeout=10)
-        deadline = time.monotonic() + 10
-        while process_alive(child_pid) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not process_alive(child_pid)
+        parent.wait(timeout=fail_after(10))
+        wait_process_exit(child_pid, timeout=10)
     finally:
         if parent.poll() is None:
             parent.kill()
-            parent.wait(timeout=5)
-        if child_pid is not None and process_alive(child_pid):
-            os.kill(child_pid, signal.SIGKILL)
+            parent.wait(timeout=fail_after(5))
 
 
 def test_scratch_cycle_never_reuses_old_success_if_status_writes_fail(imap_archive: Path, tmp_path: Path,
@@ -1710,8 +1717,8 @@ def test_mixed_sources_and_saved_processing_report_separate_progress(
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(run_ingest, request, terminal=False)
         try:
-            assert imap_inbox.fetch_paused.wait(10)
-            wait_for_path_state([imap_archive / "status"], local_and_saved_finished, timeout=10)
+            assert imap_inbox.fetch_paused.wait(fail_after(10))
+            wait_for_path_state([imap_archive / "status"], local_and_saved_finished, timeout=fail_after(10))
             status = read_ingest_history(imap_archive).statuses[0]
             assert status.state == "running" and status.files_processed < status.files_total
             assert status.bytes_processed == status.bytes_total == local.stat().st_size
@@ -1721,7 +1728,7 @@ def test_mixed_sources_and_saved_processing_report_separate_progress(
             assert status.earliest_date == status.latest_date == datetime(2024, 11, 5, 12, tzinfo=UTC)
         finally:
             imap_inbox.release_bodies()
-        future.result(timeout=20)
+        future.result(timeout=fail_after(20))
     status = read_ingest_history(imap_archive).statuses[0]
     assert status.state == "completed" and status.eta == "0s"
 
@@ -1780,12 +1787,12 @@ def test_concurrent_saved_processing_does_not_block_imap_downloads(imap_archive:
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(run_ingest, request, terminal=False, stop_event=stop)
         try:
-            wait_for_path_state([imap_archive], lambda: (imap_archive / "saved-entered").exists(), timeout=10)
-            assert imap_inbox.fetch_paused.wait(10), "Saved content blocked network acquisition"
+            wait_for_path_state([imap_archive], lambda: (imap_archive / "saved-entered").exists(), timeout=fail_after(10))
+            assert imap_inbox.fetch_paused.wait(fail_after(10)), "Saved content blocked network acquisition"
             held_object = imap_archive / "objects" / hashlib.sha256(raw).hexdigest()
             held_inode = held_object.stat().st_ino
             imap_inbox.release_bodies()
-            wait_for_path_state([imap_archive / "status"], fully_archived, timeout=10)
+            wait_for_path_state([imap_archive / "status"], fully_archived, timeout=fail_after(10))
             status = read_ingest_history(imap_archive).statuses[0]
             assert status.processing_active and status.download_coverage is not None
             assert status.download_coverage.messages == 3
@@ -1799,10 +1806,10 @@ def test_concurrent_saved_processing_does_not_block_imap_downloads(imap_archive:
             if cancel:
                 stop.set()
                 with pytest.raises(IngestInterrupted):
-                    future.result(timeout=20)
+                    future.result(timeout=fail_after(20))
             else:
                 (imap_archive / "release-saved").touch()
-                future.result(timeout=20)
+                future.result(timeout=fail_after(20))
         finally:
             imap_inbox.release_bodies()
             (imap_archive / "release-saved").touch()
@@ -1853,18 +1860,19 @@ def test_concurrent_saved_fail_import_stops_imap_while_peer_finishes(imap_archiv
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(run_ingest, request, terminal=False)
         try:
-            wait_for_path_state([imap_archive], lambda: (imap_archive / "peer-entered").exists(), timeout=10)
-            assert imap_inbox.fetch_paused.wait(10)
+            # Reaching this checkpoint includes starting ClamAV and loading its definitions.
+            wait_for_path_state([imap_archive], lambda: (imap_archive / "peer-entered").exists(), timeout=fail_after(30))
+            assert imap_inbox.fetch_paused.wait(fail_after(10))
             (imap_archive / "accept-stop").touch()
             wait_for_path_state([imap_archive / "status"],
-                lambda: read_ingest_history(imap_archive).statuses[0].processing_jobs_completed > 0, timeout=10)
+                lambda: read_ingest_history(imap_archive).statuses[0].processing_jobs_completed > 0, timeout=fail_after(10))
             imap_inbox.release_bodies()
-            assert imap_inbox.connections_closed.wait(10)
+            assert imap_inbox.connections_closed.wait(fail_after(10))
             assert not future.done(), "An already-started peer was not allowed to finish"
             assert sum(b"BODY.PEEK[]" in command for command in imap_inbox.commands) == 2
             (imap_archive / "release-peer").touch()
             with pytest.raises(ProcessorStop, match="processor requested fail-import"):
-                future.result(timeout=15)
+                future.result(timeout=fail_after(15))
         finally:
             imap_inbox.release_bodies()
             (imap_archive / "accept-stop").touch()

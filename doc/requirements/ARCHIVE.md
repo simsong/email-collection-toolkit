@@ -193,6 +193,14 @@ JSON tag files. Each ingest creates a distinct file and atomically replaces
 only that file with its current typed status; the final replacement retains
 the run's complete statistics as append-by-run history.
 
+On Windows filesystems supporting POSIX rename, replacing metadata must retain
+the old bytes for readers opened with delete sharing while new readers see the
+complete replacement. Volumes lacking that operation retain native legacy
+publication for closed destinations. A reader
+denying delete sharing must prevent replacement without changing either file;
+publication must not depend on timed retries. The standalone integrity writer
+uses the same replacement semantics, including Unicode paths.
+
 The archive lives on the encrypted laptop filesystem.  BorgBackup and
 Backblaze provide independent backup; archive-internal encryption is not a
 requirement.

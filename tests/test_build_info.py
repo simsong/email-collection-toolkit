@@ -17,6 +17,7 @@ import pytest
 from packaging.version import Version
 
 from mailarchiver.build_info import BUILD_INFO_FILENAME, BuildInfo, checkout_build_info, load_build_info, write_build_info
+from tests.deadlines import fail_after
 
 
 def git(root: Path, *arguments: str) -> str:
@@ -111,7 +112,7 @@ assert status.state == 'failed'
 assert status.application_version == sys.argv[2]
 """
     subprocess.run([sys.executable, "-c", code, str(tmp_path), initial, replacement],
-                   check=True, capture_output=True, text=True, timeout=20)
+                   check=True, capture_output=True, text=True, timeout=fail_after(20))
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Development bundle uses the macOS executable layout")
@@ -122,7 +123,7 @@ def test_development_bundle_preserves_scanner_worker_runtime(tmp_path: Path) -> 
     result = subprocess.run([str(executable), "-m", "pytest", "-q",
         "tests/test_scanner.py::test_real_library_clean_mime_eicar_and_concurrent_verdicts"],
         cwd=Path(__file__).resolve().parents[1], env=development_environment(),
-        capture_output=True, text=True, timeout=60, check=False)
+        capture_output=True, text=True, timeout=fail_after(60), check=False)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -135,7 +136,7 @@ def test_development_bundle_seals_identity_and_preserves_venv(tmp_path: Path) ->
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)],
                    check=True, capture_output=True, text=True)
     result = subprocess.run([str(executable), "-c", "import sys; print(sys.prefix); print(sys.executable)"],
-        env=development_environment(), check=True, capture_output=True, text=True, timeout=10)
+        env=development_environment(), check=True, capture_output=True, text=True, timeout=fail_after(10))
     assert result.stdout.splitlines() == [sys.prefix, sys.executable]
     plist = executable.parents[1] / "Info.plist"
     with plist.open("rb") as handle:
