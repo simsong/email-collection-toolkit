@@ -16,11 +16,19 @@
       <p class="cover-tagline"><span>Email</span> <span>has a history.</span> <span>Keep it</span></p>
     </div>
     <div class="hero shell release-downloads" id="installer-downloads">
-      <p class="lede">Collect, preserve, search, and understand email across old computers, backup drives, and exported accounts — while keeping the archive local and verifiable.</p>
+      <p class="lede">The Email Collection Toolkit is an open source desktop application that ingests email collections, provides lightening fast search, and stores data in LOC-standard MBOXRD format (organized using the BagIt standard). The program will read Outlook PST files without a proprietary connector, download from IMAP servers, and generally preserve what needs to be preserved—it can even ingest PDFs of scanned email. Currently under development by Simson L. Garfinkel, author of bulk_extractor used in the BitCurator suite, this program is ready for limited use while we build the user community.</p>
       {% if not releases.stable.tag %}
-      <p><strong>Alpha testing — safe to test with your email.</strong> Imports leave your source files and mail accounts unchanged. The archive file format is stable, preserving original message data in standard MBOX files with SHA-256 checksums to detect corruption.</p>
-      <p>The application is not yet ready for production use while usability and performance are being improved. Testing and feedback are welcome.</p>
+      <p><strong>Alpha testing — safe to test with your email.</strong></p>
+      <p>The application is stable, but not yet ready for production use while usability and performance are being improved. Testing and feedback are welcome.</p>
       {% endif %}
+      <p><strong>Key features:</strong></p>
+      <ul>
+        <li>Imports leave your source files and mail accounts unchanged.</li>
+        <li>Archive file format is stable, preserving original message data in <a href='https://www.loc.gov/preservation/digital/formats/fdd/fdd000385.shtml'LOC standard MBOXRD files</a> organized using <a href="https://www.rfc-editor.org/rfc/rfc8493">BagIt 1.0</a> / <a href="https://archives.albany.edu/mailbag/spec/">Mailbag 1.0</a> archive with SHA-256 checksums to detect corruption.</li>
+        <li>Reads .PST files using Microsoft's Rust-native PST reader.</li>
+        <li>Downloads from IMAP servers (including gmail!)</li>
+      </ul>
+
       <div class="actions">
         <a class="button primary" id="download-windows" href="{% if primary.windows_url %}{{ primary.windows_url }}{% else %}{{ config.extra.releases }}/{% endif %}">Signed Windows Installers</a>
         <a class="button primary" id="download-macos" href="{% if primary.mac_url %}{{ primary.mac_url }}{% else %}{{ config.extra.releases }}/{% endif %}">Signed macOS Installer</a>
