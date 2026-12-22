@@ -4,9 +4,10 @@
 
 **Planned design.** Current partial capabilities and limitations are identified below.
 
-Only the read-only `human-contacts` CLI and filtering policy are implemented.
-The Contacts window, geographic database, updater, and identity resolution below
-are planned work, not shipped features.
+Implemented today: the read-only `ect human-contacts` CLI and its filtering
+policy, and manual name grouping with `ect identities` (rename, merge and
+affiliation decisions). The Contacts window, geographic database, updater, and
+automatic identity resolution below are planned work, not shipped features.
 
 ## Planned Contacts window
 
@@ -69,13 +70,15 @@ never alter an archive.
 ## Database migration boundary
 
 `archive.sqlite3`, `search.sqlite3`, and the installation geography database
-have independent lifecycles. Archive schema changes use Python-managed SQL migrations with Flyway-style filenames and
-an archive migration history and archive database version; migrations are applied in
-place, transactionally where SQLite permits, with a backup/recovery plan.
+have independent lifecycles. The archive catalog has no automatic migrations
+today: unsupported schemas are rejected (see
+[catalog migrations](ARCHIVE_EXTENSIONS.md#catalog-migrations-deferred)). If
+migrations are added, they use Python-managed SQL with Flyway-style filenames,
+an archive migration history and database version, applied in place,
+transactionally where SQLite permits, with a backup/recovery plan.
 Search remains disposable and is rebuilt rather than migrated. Geography
 reference data has its own version and atomic replacement/update protocol. The
 optional archive snapshot is migrated with the archive catalog, not with the
 installation database.
 
-The current V1 catalog does not yet implement this migration scheme. This
-document is the contract for the Contacts/geography implementation work.
+This document is the contract for the Contacts/geography implementation work.

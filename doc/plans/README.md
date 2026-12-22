@@ -10,14 +10,14 @@ is identified explicitly; current contracts remain in the
 
 | Plan | Future scope | Current boundary |
 | --- | --- | --- |
-| [Acquisition](ACQUISITION.md) | General source registry; Refresh/Rebuild; provider OAuth/APIs; Eudora and general offline caches | Password-based IMAP and supported local formats already work |
-| [Archive extensions](ARCHIVE_EXTENSIONS.md) | Automatic catalog migrations; MBOX sorting; integrated verification; PDF bag integration; redaction/research derivatives | Current catalog versions are validated; search can be rebuilt; portable and independent Rust verifiers exist |
+| [Acquisition](ACQUISITION.md) | Full source rescan; desktop IMAP account setup; provider OAuth/APIs; Eudora and general offline caches | Password-based IMAP, supported local formats, the `config.yaml` source list and Rescan Imports already work |
+| [Archive extensions](ARCHIVE_EXTENSIONS.md) | Catalog migrations (deferred); MBOX sorting; database cross-checks in verification; PDF bag integration; redaction/research derivatives | Unsupported schemas are rejected and old search indexes ask for a rebuild; `ect verify`, Revalidate Archive and the Rust verifier exist |
 | [Contacts and geography](CONTACTS.md) | Contacts window; geography data/refresh; located-versus-affiliated evidence; archive snapshots | Contacts CLI, identity editing and synthetic matcher exist; no authoritative matcher selected |
 | [Printed-email PDF/OCR](PDF_OCR.md) | General OCR, segmentation and document-derived archive integration | Standalone Poppler text extraction creates a reviewable derivative |
 
 IMAP scheduling, graphical counters, background agents and desktop account setup
-remain future work. The current standalone CLI runs once and exits; its options
-and hourly accounting are in the [CLI reference](../CLI_REFERENCE.md#imap-downloads).
+remain future work. The current CLI download runs once and exits; its options
+are in the [CLI reference](../CLI_REFERENCE.md#imap-downloads).
 
 Use this index to distinguish planned work from gaps in platform acceptance.
 An implemented feature that lacks native/release evidence remains in its current

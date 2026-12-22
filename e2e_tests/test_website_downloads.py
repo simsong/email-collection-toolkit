@@ -97,7 +97,7 @@ def test_static_downloads(browser: Browser, download_site: tuple[str, list[Publi
         testing_notice = page.get_by_text("Alpha testing — safe to test with your email.", exact=False)
         if not any(not publication.prerelease for publication in publications):
             expect(testing_notice).to_be_visible()
-            expect(page.get_by_text("The archive file format is stable", exact=False)).to_be_visible()
+            expect(page.get_by_text("archive file format is stable", exact=False)).to_be_visible()
             expect(page.get_by_text("not yet ready for production use", exact=False)).to_be_visible()
         else:
             expect(testing_notice).to_have_count(0)

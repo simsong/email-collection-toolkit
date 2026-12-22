@@ -13,12 +13,12 @@ does not grant Email Collection Toolkit access to your Google account.
 1. Choose **Deselect all**, then select **Mail**.
 2. Select the mailboxes to preserve, then create a one-time export.
 3. Download every ZIP part and extract them under one directory.
-4. Import that directory with the application or `ect-import`.
+4. Import that directory with the application or `ect import`.
 5. Verify the resulting archive and retain the original export as a backup.
 
 ```sh
-ect-create gmail.mailarchive --owner sam@gmail.com
-ect-import --archive gmail.mailarchive /path/to/extracted-takeout
+ect create gmail.mailarchive --owner sam@gmail.com
+ect import --archive gmail.mailarchive /path/to/extracted-takeout
 ect verify gmail.mailarchive
 ```
 
@@ -31,7 +31,7 @@ direct ZIP import and automatic Takeout creation/download are not implemented.
 For accounts that permit app-password IMAP access:
 
 ```sh
-ect-import --archive gmail.mailarchive --imap
+ect import --archive gmail.mailarchive --imap
 ```
 
 The first run prompts for connection settings and a hidden app password. The

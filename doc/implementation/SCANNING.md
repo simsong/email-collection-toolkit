@@ -115,8 +115,7 @@ development resources. MAILARCHIVER_CLAMAV_CERTIFICATES selects signature trust
 material, MAILARCHIVER_FRESHCLAM the updater, and MAILARCHIVER_CLAMAV_UPDATES a
 private update root. Frozen resource resolution uses the bundle rather than
 Homebrew. The DMG and MSIX builders bundle the engine and definitions, and
-each staged packaged application downloads its baseline; see EMBEDDED_CLAMAV.md. Legacy
-MAILARCHIVER_CLAMD settings are ignored.
+each staged packaged application downloads its baseline; see EMBEDDED_CLAMAV.md.
 
 ### Automatic definition refresh
 

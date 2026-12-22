@@ -933,8 +933,8 @@ once when an installed application opens in installed builds. Source launches pe
 installer execution. Help contains Check for Program Updates, Check for Anti-Virus
 Updates and Preferences.
 Actual SDK initialization and signed-feed filtering pass focused tests; an
-end-to-end signed Python package upgrade remains unvalidated. The published feed
-does not yet contain a Python Windows release. Current branch CI must independently
+end-to-end signed Python package upgrade remains unvalidated, although published
+releases have included the x64 Windows MSIX since 1.0.0a19. Current branch CI must independently
 validate source and relocated native UI, clean/EICAR scans, bundled importers,
 and test-signed installation/upgrade/uninstall; an earlier revision is not proof.
 Windows bundles both Rust helpers and the isolated libpff converter under private

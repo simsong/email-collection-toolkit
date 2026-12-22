@@ -466,7 +466,7 @@ versions other than V1 are rejected rather than migrated. Because an earlier
 development schema also used the V1 label, startup validates the required
 tables, columns, and named indexes before accepting an existing database. This
 is validation of the current layout, not an upgrade mechanism. Application-run,
-developer-written catalog migrations remain a [separate plan](../plans/ARCHIVE_EXTENSIONS.md#automatic-catalog-migrations);
+developer-written catalog migrations are [deferred](../plans/ARCHIVE_EXTENSIONS.md#catalog-migrations-deferred);
 the existing `schema_info` version check does not implement those safeguards.
 `locations` and
 `mbox_generations` are written as part of each message publication.

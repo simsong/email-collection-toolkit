@@ -22,21 +22,36 @@ ready for production use. Feedback is welcome.
 - Emacs RMAIL (Babyl) files
 - IMAP accounts, including Gmail, read-only
 
-## Desktop application
+## Install
 
-We build traditional desktop applications for Windows and macOS. Both include
-an embedded Python runtime, so you do not need to install Python. Both applications bundle the Rust PST reader and the independent OST converter;
-Outlook and separate import-tool installations are not required.
+**Desktop application:** download the signed installer for macOS (Apple
+Silicon) or Windows (x64, which also runs on ARM) from the
+[project website](https://simsong.github.io/email-collection-toolkit/), then
+follow the [Quick start](https://simsong.github.io/email-collection-toolkit/quick-start/).
+Python, the virus scanner and the Outlook readers are included. Windows also
+needs the Microsoft Edge WebView2 Runtime, which most Windows 10 and 11
+computers already have. The application updates itself with Sparkle on macOS
+and WinSparkle on Windows; see
+[Updates](https://simsong.github.io/email-collection-toolkit/archive-care/#updates).
 
-The toolkit imports email from local files and downloads email from IMAP servers
-without changing the source mail. Messages are stored in MBOX files, typically
-two per year: one for messages sent by the archive owner and one for messages
-received. Large collections roll over into additional numbered files.
+**Command line:** install [uv](https://docs.astral.sh/uv/getting-started/installation/),
+then:
 
-Program updates use Sparkle on macOS and WinSparkle on Windows to check for new
-versions and download updates. The embedded ClamAV antivirus engine scans
-imported mail; its virus definitions can be updated when the system is online.
-See [Versioning and updating](#versioning-and-updating) for update choices.
+```sh
+uv tool install 'git+https://github.com/simsong/email-collection-toolkit.git'
+ect create collection.mailarchive --owner sam@example.org
+ect import --archive collection.mailarchive /path/to/exported-mail
+ect search --archive collection.mailarchive budget
+ect verify collection.mailarchive
+```
+
+The [command-line walkthrough](https://simsong.github.io/email-collection-toolkit/command-line/)
+explains each step, the optional ClamAV and Outlook helpers, and what to do
+when a search finds nothing, with a worked example on made-up mail.
+
+Messages are stored in MBOX files, typically two per year: one for mail the
+archive owner sent and one for mail received. Large years roll over into
+additional numbered files.
 
 ## Goals
 
@@ -62,92 +77,25 @@ container. Binary attachments remain MIME-encoded so their original bytes are
 preserved. Redaction and analysis outputs are derived products: they must be
 recreatable and must never silently replace or rewrite canonical mail.
 
-## Current status
+## Not yet available
 
-Available now:
-
-- Local import from MBOX, Emacs RMAIL Babyl, EML, Maildir, and complete Apple Mail
-  `.emlx` messages.
-- Outlook PST import through the Rust reader and OST import through a separate
-  converter on macOS and Windows. These readers report partial extraction and reconstruction
-  limits; see [PST/OST reader limits](doc/PST_IMPORTER.md).
-- Read-only IMAP downloads on macOS and Windows through the standalone CLI,
-  including Gmail accounts that support password-based IMAP access.
-- Local search and message viewing, duplicate detection, source provenance,
-  integrity verification, and interrupted-import recovery.
-- Embedded antivirus scanning and online virus-definition updates.
-
-Still unfinished or planned:
-
-- Eudora-specific and general working IMAP-cache adapters, direct Gmail API/OAuth
-  acquisition, and Microsoft 365 OAuth acquisition.
-- A desktop account-setup interface and scheduled IMAP downloads.
-- PDF/Office attachment text extraction, redacted derivatives, richer research
-  reports, and archive sorting/repacking.
-
-You do not need to read a manual to get started — see [Quick start](#quick-start)
-below. For detailed format notes, troubleshooting, and archive care, see the
-[user manual](doc/USER_MANUAL.md) and the [documentation guide](doc/README.md).
-Name-matching experiments live in [`research/name-matcher`](research/name-matcher),
-with their [research notebook](doc/research/name-matcher/README.md).
-
-## Quick start
-
-**Desktop app:** Download and install the app below, open it, create a new
-archive, and point it at a folder or mail export (`.mbox`, `.eml`, Maildir,
-`.pst`/`.ost`, or Apple Mail). Your original files are never modified.
-
-**Command line:** Install with [uv](https://docs.astral.sh/uv/getting-started/installation/)
-and archive a folder of exported mail in a few commands:
-
-```sh
-uv tool install 'git+https://github.com/simsong/email-collection-toolkit.git'
-ect-create collection.mailarchive --owner sam@example.org
-ect-import --archive collection.mailarchive /path/to/exported-mail
-ect-search --archive collection.mailarchive budget
-ect verify collection.mailarchive
-```
-Text search inside PDF and Office attachments, Gmail and Microsoft 365 sign-in
-without an app password, and redacted copies are planned.
-
-## Install
-
-Download the signed installer for macOS (Apple Silicon) or Windows (x64 or ARM)
-from the [project website](https://simsong.github.io/email-collection-toolkit/).
-Python and the virus scanner are included; Windows also needs the Microsoft
-Edge WebView2 Runtime, which most Windows 10 and 11 computers already have.
-Then follow the
-[Quick start](https://simsong.github.io/email-collection-toolkit/quick-start/).
-
-To use the command line instead, install
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and run:
-
-```sh
-uv tool install 'git+https://github.com/simsong/email-collection-toolkit.git'
-ect-create collection.mailarchive --owner sam@example.org
-ect-import --archive collection.mailarchive /path/to/exported-mail
-ect-search --archive collection.mailarchive budget
-ect verify collection.mailarchive
-```
-
-The command line uses ClamAV for virus scanning, which you install separately
-(for example `brew install clamav`), then run `ect update-definitions` once.
-Add `--no-scan` to try it without ClamAV.
-See [Command line](https://simsong.github.io/email-collection-toolkit/command-line/).
+- Text search inside PDF and Office attachments, including OCR of scans.
+- Eudora-specific and general IMAP-cache importers.
+- Gmail and Microsoft 365 sign-in without an app password (OAuth).
+- IMAP account setup in the desktop application, and scheduled downloads.
+- Redacted copies, richer research reports, and archive sorting/repacking.
 
 ## Documentation
 
 - [User Manual](https://simsong.github.io/email-collection-toolkit/manual/):
-  importing, searching, archive care, the command line, and troubleshooting.
+  importing, searching, archive care, and troubleshooting.
+- [Command line](https://simsong.github.io/email-collection-toolkit/command-line/):
+  a step-by-step guide from install to search.
 - [Command-line reference](doc/CLI_REFERENCE.md): every command and option.
 - [Release notes](doc/RELEASE_NOTES.md): what changed in each version.
 - [Developing](doc/DEVELOPING.md) and [Releasing](doc/RELEASING.md): building,
   testing, and publishing. The [documentation index](doc/README.md) covers how
   the archive works inside.
-
-Dragging diagnostics are disabled by default on macOS and Windows. Set
-`TEST_DRAGGING=1` only when reproducing a dragging bug report; see
-[test diagnostics](doc/END_TO_END_TESTING.md#finder-file-export-regression).
 
 ## Community
 
