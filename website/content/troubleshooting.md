@@ -9,8 +9,10 @@ description = "Fix common import problems and report the ones you cannot fix."
 Select the failed run in **Window → Activity…** to see what went wrong. From
 the command line, the error is printed when the import stops. Problems with
 individual messages name the source file, the position of the message in it,
-and the message's hash, so you can find the exact email. A summary of each run,
-including any failure, is saved in the archive's `status/ingest-*.json` files.
+and the message's hash, so you can find the exact email. Runs that get as far
+as reading sources also save a summary, including any failure, in the archive's
+`status/ingest-*.json` files. A run stopped earlier, for example by missing
+owner rules, only shows its error.
 
 Fixing the cause and running the import again is always safe. Messages already
 archived are not stored twice.
