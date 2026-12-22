@@ -48,7 +48,7 @@ No platform is supported merely because its package builds; validate full ingest
 scanning, locking, cancellation and recovery in the installed application.
 
 [Developing](../DEVELOPING.md#windows) documents building and running the x64 Python/WebView2
-desktop and MSIX; its Rust/MSVC/Dioxus setup sections are historical. Setup must
+desktop and MSIX. Setup must
 distinguish installed tools from validated application support. Windows delivery
 requires full ingest, preservation, recovery, and native desktop validation;
 WSL/Linux results do not establish Windows compatibility. The Windows writer and
@@ -127,7 +127,7 @@ retain the full Sparkle notice and native checks.
 Its mounted-test interpreter must retain the locked project's import path after
 credential and loader-path overrides are scrubbed.
 [SPARKLE_UPDATES.md](../SPARKLE_UPDATES.md) specifies behavior, operating procedure,
-and the signed/notarized update acceptance that must precede completion of #91.
+and the signed/notarized older-to-newer update acceptance test.
 
 Ruff must pass with zero diagnostics before validation or packaging succeeds.
 `make ruff` checks the repository using the locked development dependency;

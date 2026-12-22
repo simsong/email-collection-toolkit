@@ -6,19 +6,23 @@
 Existing partial capabilities are identified explicitly. See the
 [implementation overview](../implementation.md) for the current system.
 
-## Automatic catalog migrations
+## Catalog migrations (deferred)
+
+**Current policy:** there are no automatic migrations. The application checks
+each database's schema version; an unsupported catalog or processing schema is
+rejected, and a search index built by an older version asks the user to
+rebuild (File → Rebuild Databases… or `ect rebuild`). Old formats are not kept
+readable by compatibility code.
 
 Schema files retain the Flyway naming convention
 `V<version>__<description>.sql` (double underscore), such as
 `V1__archive.sql`. This is a filename convention only, not a dependency on
-Flyway, Java, or JDBC. Future catalog upgrades will use developer-written SQL
-migrations run automatically by the application through SQLite; users must
-not need a separate migration tool or manual SQL commands. The planned runner
-must record applied versions and checksums, take a consistent SQLite backup,
-hold the archive writer lease and pause affected windows, and commit each
-migration with its history record atomically. It must reject unsupported newer
-schemas and report failures without changing canonical MBOX bytes. Upgrade and
-interruption tests are required before shipping migration support. Search keeps its
+Flyway, Java, or JDBC. If automatic upgrades are added once archives must be
+carried forward, the runner must record applied versions and checksums, take a
+consistent SQLite backup, hold the archive writer lease and pause affected
+windows, commit each migration with its history record atomically, reject
+newer schemas, and leave canonical MBOX bytes unchanged. Upgrade and
+interruption tests are required before shipping it. Search keeps its
 independent disposable rebuild path. Geography data has its own database version;
 a snapshot explicitly copied into an archive follows archive migration history.
 See the [geography snapshot policy](CONTACTS.md#database-migration-boundary).
@@ -32,9 +36,11 @@ See the [geography snapshot policy](CONTACTS.md#database-migration-boundary).
 * **Planned sorting:** The replacement and backup are parsed end-to-end. Their
   unordered sets of `(Message-ID, SHA-256)` must match exactly before the backup
   is deleted.
-* A future integrated `verify` command is strictly read-only: it reparses every canonical MBOX,
-  checks integrity files, offsets, and database rows, and reports duplicate-policy
-  violations.
+* **Partly implemented:** `ect verify` (and the archive's portable
+  `verify_mail_archive.py`) checks manifests, MBOX framing and recorded message
+  digests, and **File → Revalidate Archive** rereads every catalogued message
+  against its SHA-256. A planned read-only extension also cross-checks catalog
+  offsets and database rows and reports duplicate-policy violations.
 
 ## Standalone printed-email PDFs
 

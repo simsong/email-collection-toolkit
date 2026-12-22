@@ -8,53 +8,31 @@ Existing partial capabilities are identified explicitly. See the
 
 ## Per-archive sources and import modes
 
-This general source registry and Refresh/Rebuild UI remain planned. The current
-`config.yaml` stores document preferences and the standalone CLI's IMAP accounts;
-it does not yet implement the general `sources` registry described below.
+**Implemented:** each archive's `config.yaml` lists its sources:
+`local_sources` (a directory or a single file, each with a stable `local-…` id
+and an `enabled` flag) and `imap_sources` (saved IMAP accounts). Every local
+import records its roots there. The search window's Sources tab shows them,
+and **Rescan Imports…** imports every enabled source again: a known local file
+whose size and modification time are unchanged since its last completed import
+is not opened, hashed or parsed, and IMAP sources resume from their UID
+checkpoints. This is an intentional performance tradeoff: a file changed while
+keeping its size and modification time is not detected. **File → Revalidate
+Archive** rereads the archive itself, not the sources. Passwords live only in
+the operating-system credential store.
 
-Each archive has a versioned top-level `archive.yaml` operational configuration
-containing an ordered `sources` list. Every source has a stable, unique `id`
-and exactly one of these kinds:
+**Planned:**
 
-* `file` names one local file;
-* `local-folder` names one recursively discovered local directory; and
-* `imap` names one remote IMAP account and records its server, port, username,
-  TLS mode, authentication mode, folder selection, and a non-secret credential
-  reference.
-
-Local paths and IMAP usernames are private operational metadata. Passwords,
-app passwords, OAuth access tokens, and OAuth refresh tokens must never appear
-in `archive.yaml`, either SQLite database, status files, logs, reports,
-manifests, or fixtures. The credential reference identifies an entry in the
-operating-system keychain or configured secrets provider. When that entry is
-absent, an interactive import prompts securely for a password or starts the
-configured OAuth authorization flow; a noninteractive import fails without
-printing or persisting a secret outside the credential store.
-
-**Import/Refresh** visits every enabled configured source. It walks each local
-folder to discover new files, but a known local file whose recorded nanosecond
-modification time is unchanged since its last completed import is not opened,
-hashed, or parsed. A configured `file` source uses the same fast path. This is
-an intentional performance tradeoff: a file changed while retaining its prior
-modification time is not detected by Refresh. New paths and paths with changed
-modification times are processed normally. IMAP sources use their native
-folder/UID and version checkpoints to retrieve new or changed messages without
-marking messages read or changing server state.
-
-**Import/Rebuild** also visits every enabled source, but ignores the local
-modification-time shortcut and recomputes the complete SHA-256 of every local
-source file. An unchanged digest may skip parsing after hashing; a changed
-digest is rebuilt. For IMAP, Rebuild performs a complete folder and UID
-reconciliation rather than relying only on the incremental cursor. Both modes
-remain message-idempotent, retain source observations, and never clear or
-recreate canonical mail. `rebuild` is unrelated: it rebuilds derived catalog
-fields and the search database from already archived messages.
-
-The user manual and the website importing page must show the three source
-kinds, the secret-storage boundary, and a side-by-side explanation of
-Import/Refresh and Import/Rebuild. Until the general registry and these GUI
-actions are implemented, those pages must label this workflow as planned
-and retain the current explicit-path CLI instructions.
+* A full source rescan that ignores the size/modification-time shortcut,
+  recomputes the SHA-256 of every local source file, and performs complete
+  IMAP folder and UID reconciliation instead of relying on the incremental
+  cursor. It stays message-idempotent, retains source observations, and never
+  clears or recreates canonical mail. It is unrelated to `ect rebuild`, which
+  rebuilds derived databases from already archived mail.
+* Adding IMAP accounts from the desktop application (today the CLI adds them;
+  the Sources tab can reconfigure them).
+* OAuth sources whose `config.yaml` entry holds a credential reference, never
+  a token, with system-browser authorization and the same secrets boundary.
+  Noninteractive imports with missing credentials fail closed.
 
 ## Additional local source adapters
 
@@ -90,46 +68,7 @@ any derivative archive is replaced.
 
 ## Planned remote sources
 
-### Archive source registry and import actions
-
-The planned top-level `archive.yaml` is an operational per-archive file, not a
-payload file or portable fixity assertion. A strict Pydantic configuration
-model will use a `kind` discriminator over `FileSource`, `LocalFolderSource`,
-and `ImapSource`; reject unknown keys, duplicate IDs, invalid ports, relative
-ambiguity, and secrets embedded as values; and preserve source order for the
-user interface. Source checkpoints and observations remain in
-`archive.sqlite3`, rather than being rewritten into YAML after each import.
-
-```yaml
-version: 1
-sources:
-  - id: takeout-2026
-    kind: file
-    path: /Users/your.name/Downloads/takeout-mail.mbox
-  - id: historical-mail
-    kind: local-folder
-    path: /Volumes/Archive/Old Mail
-  - id: personal-imap
-    kind: imap
-    server: imap.example.org
-    port: 993
-    username: your.name@example.org
-    tls: implicit
-    authentication: password
-    credential_ref: keyring://mail-archiver/personal-imap
-    folders: all
-```
-
-`credential_ref` is an identifier, never the password or token. Password
-authentication prompts through a no-echo UI when the keychain item is absent;
-OAuth profiles instead start system-browser authorization and retain their
-tokens through the same secrets boundary. Noninteractive missing credentials
-fail closed.
-
-The source actions and their mtime tradeoff are specified once under
-[Per-archive sources](#per-archive-sources-and-import-modes). IMAP checkpoints
-use `UIDVALIDITY`, UID, `UIDNEXT` and `HIGHESTMODSEQ` where supported, advancing
-only after durable canonical publication.
+### Provider APIs
 
 The later Gmail API adapter will use least-privilege OAuth where the required
 raw-message read scope is available, paginate message IDs, fetch raw bytes and
