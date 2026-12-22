@@ -11,6 +11,8 @@ separate from instructions that apply today.
 
 - [User manual](https://simsong.github.io/email-collection-toolkit/manual/):
   quick start, importing, searching, archive care, command line and troubleshooting.
+- [Command-line walkthrough](https://simsong.github.io/email-collection-toolkit/command-line/):
+  install, create, import and search, step by step.
 - [Command-line reference](CLI_REFERENCE.md): every command and option.
 - [Gmail](GMAIL.md), [Microsoft 365](M365.md), and [Apple Mail caches](APPLE_MAIL_CACHE.md):
   acquisition paths and their completeness limits.
@@ -27,10 +29,9 @@ separate from instructions that apply today.
 - [Testing](END_TO_END_TESTING.md) and [regression policy](REGRESSION.md): fixture
   safety, acceptance layers and corpus comparisons.
 - [DevOps](DEVOPS.md): CI, release and website workflow triggers and gates.
-- [macOS distribution](MACOS_DISTRIBUTION.md) and [certificates](CERTIFICATE_MANAGEMENT.md).
-- [Licensing](LICENSING.md): project licenses, bundled components, and the license of each shipped package.
-- [Windows development](WINDOWS.md), [MSIX packaging](WINDOWS_MSIX_TEST.md),
-  [public signing](WINDOWS_PUBLIC_SIGNING.md), and [application updates](SPARKLE_UPDATES.md).
+- [macOS distribution](MACOS_DISTRIBUTION.md), [certificates](CERTIFICATE_MANAGEMENT.md)
+  and [application updates](SPARKLE_UPDATES.md). Windows development, MSIX
+  packaging and public signing are in [Releasing](RELEASING.md).
 - [Antivirus](EMBEDDED_CLAMAV.md), [plugins](PLUGINS.md), and [data-quality tools](DATA_QUALITY_AUDIT.md).
 
 ## Understand the archive and implementation

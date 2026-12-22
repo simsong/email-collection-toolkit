@@ -1,11 +1,16 @@
 <!-- Copyright (C) 2026 Simson L. Garfinkel. All Rights Reserved. -->
 
-# Command-line guide
+# Command-line reference
 
-Use `ect` to create, import, search and maintain an email archive. The three
-shortcuts `ect-create`, `ect-import` and `ect-search` run the same operations as
-`ect create`, `ect import` and `ect search`. The old `mailarchiver` and
-`mailsearch` executable names have been removed.
+Use `ect` to create, import, search and maintain an email archive. This page
+lists every command and option. For a step-by-step guide from installation to
+search, with a worked example, read the
+[command-line walkthrough](https://simsong.github.io/email-collection-toolkit/command-line/)
+first.
+
+The three shortcuts `ect-create`, `ect-import` and `ect-search` run exactly the
+same operations as `ect create`, `ect import` and `ect search`. Examples here
+use the `ect COMMAND` form.
 
 ## Install
 
@@ -18,7 +23,7 @@ ect --version
 ```
 
 From a source checkout, use `uv sync --locked` once and prefix commands with
-`uv run --locked`, for example `uv run --locked ect-create collection.mailarchive`.
+`uv run --locked`, for example `uv run --locked ect create collection.mailarchive`.
 All examples below use the installed commands directly. No Make installation is
 needed to run them. Build and test commands are in [Developing](DEVELOPING.md).
 
@@ -31,21 +36,25 @@ PST/OST import additionally needs the [importer helpers](PST_IMPORTER.md).
 ## Create an archive
 
 ```sh
-ect-create collection.mailarchive --owner sam@example.org
+ect create collection.mailarchive --owner sam@example.org
 ```
 
 Repeat `--owner` for additional owner email addresses or include rules. These
-rules distinguish Sent mail from received mail. An empty/new destination is
-required; existing archives and nonempty directories are never overwritten.
-Omit `--owner` to configure rules later through the desktop or IMAP setup.
-Creation does not download or import mail.
+rules distinguish Sent mail from received mail. The destination must not exist
+yet; existing archives and directories are never overwritten. Creation does not
+download or import mail.
+
+Owner include rules are required before the first import. If `--owner` was
+omitted, set them in the desktop application or pass `--owner-names-file FILE`
+(one rule per line) to the first `ect import`; either way they are saved in the
+archive's `config.yaml`.
 
 ## Ingest
 
 Import a directory or one or more supported files:
 
 ```sh
-ect-import --archive collection.mailarchive /path/to/exported-mail
+ect import --archive collection.mailarchive /path/to/exported-mail
 ect import --archive collection.mailarchive /path/to/first.mbox /path/to/second.mbox
 ```
 
@@ -54,15 +63,23 @@ subdirectories are searched for supported mail files. Exact duplicate messages
 are not stored twice. Repeat the command to resume an interrupted import.
 Back up the whole archive, including databases and configuration.
 
-Antivirus scanning is on by default. `--no-scan` explicitly records unscanned
-mail; positive detections are retained in the archive's INFECTED MBOX files.
-Scanner failures are recorded and messages retained.
+Antivirus scanning is on by default. Positive detections are retained in the
+archive's INFECTED MBOX files and excluded from search. If ClamAV or its
+definitions are unavailable, the import continues, retains every message and
+records a scanner error for each. `--no-scan` instead records the messages as
+explicitly not scanned.
+
+The command returns after messages are saved to MBOX, processed into the search
+index, and verified, so new mail is searchable immediately. `--defer-content`
+skips the processing step; finish it with `ect process`. Rerunning an import
+first finishes saved unfinished work, then skips sources whose size and
+modification time are unchanged. Ctrl-C keeps completed work and exits 130.
 
 | Option | Purpose |
 | --- | --- |
 | `--workers N` | Override the saved worker limit; maximum twice the logical CPU count |
-| `--owner-names-file FILE` | Read owner include rules from a legacy text file |
-| `--index-attachments` | Include supported text attachments in search; PDF/Office extraction is not connected |
+| `--owner-names-file FILE` | Read owner include rules, one per line, and save them in `config.yaml` |
+| `--index-attachments` | Include plain-text, HTML and RTF attachments in search; PDF/Office extraction is not available yet |
 | `--defer-content` | Preserve messages now and process their content later |
 | `--earliest-year YEAR` | Earliest plausible message date, default 1900 |
 | `--plugin-dir DIR` | Load trusted local plugin code; repeatable |
@@ -92,7 +109,7 @@ the full processing worker pool is retained. Set it in **Preferences → Maximum
 IMAP connections per account**; `--workers` controls processing independently.
 
 ```sh
-ect-import --archive collection.mailarchive --imap
+ect import --archive collection.mailarchive --imap
 ```
 
 The first run prompts for server, port, TLS mode, username and a hidden password
@@ -128,14 +145,16 @@ wire hash/size; local-file imports retain their original message bytes.
 ## Search and message display
 
 ```sh
-ect-search --archive collection.mailarchive budget
-ect-search --archive collection.mailarchive to:alice@example.org budget
-ect-search --archive collection.mailarchive --query 'subject:"annual report" after:2024-01-01'
-ect-search --archive collection.mailarchive --limit 0
+ect search --archive collection.mailarchive budget
+ect search --archive collection.mailarchive to:alice@example.org budget
+ect search --archive collection.mailarchive --query 'subject:"annual report" after:2024-01-01'
+ect search --archive collection.mailarchive --limit 0
 ```
 
-The default limit is ten; `--limit 0` lists all matches. With no search terms,
-the command lists normal indexed messages. Infected/excluded messages are outside
+Results are newest first, one line each: message number, To, From, subject and
+UTC date. The default limit is ten; `--limit 0` lists all matches. With no
+search terms, the command lists normal indexed messages. No match prints nothing
+and exits 0. Infected/excluded messages are outside
 ordinary search. Search is read-only, ignores case and accents, and ANDs terms.
 Quoted punctuation remains significant; `--query` preserves search-box syntax.
 
@@ -152,9 +171,9 @@ Quoted punctuation remains significant; `--query` preserves search-box syntax.
 Read a result using its stable message number:
 
 ```sh
-ect-search --archive collection.mailarchive 42
-ect-search --archive collection.mailarchive --headers 42
-ect-search --archive collection.mailarchive --mime 42
+ect search --archive collection.mailarchive 42
+ect search --archive collection.mailarchive --headers 42
+ect search --archive collection.mailarchive --mime 42
 ```
 
 `--headers` shows all headers, `--html` prints decoded HTML, and `--mime` prints

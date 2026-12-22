@@ -281,7 +281,7 @@ trust) are listed on the website's
 page. Build, test, signing and research settings are below. Never document
 secret values. Keep new settings documented here and beside their Makefile
 targets. Makefile variables are target parameters, not automatically process
-environment variables. Legacy `MAILARCHIVER_CLAMD*` variables are unused.
+environment variables.
 
 | Variable / Make parameter | Purpose |
 | --- | --- |

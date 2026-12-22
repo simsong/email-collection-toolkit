@@ -4,6 +4,18 @@ description = "Changes to the Email Collection Toolkit website, separate from ap
 +++
 <!-- Copyright (C) 2026 Simson L. Garfinkel. All Rights Reserved. -->
 
+## 2026-12-22
+
+- Rewrite the Command line page as a step-by-step guide from installation to
+  search: command names and quoting, owner rules, what an import does before it
+  returns, antivirus choices, resuming, search filters and message views, a
+  worked example on made-up mail with its expected output, and what to do when
+  a search finds nothing or an import fails.
+- Use the `ect COMMAND` form in every example and link the guide from the
+  README, Quick start and the command-line reference.
+- Correct Troubleshooting: Activity's button is **Continue**, and a missing
+  scanner records a scanner error rather than "not scanned".
+
 ## 2026-11-30
 
 - Add the ect-announce and ect-discuss mailing lists, with signup links on the

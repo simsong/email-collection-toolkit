@@ -6,7 +6,8 @@ description = "Fix common import problems and report the ones you cannot fix."
 
 ## An import failed
 
-Select the failed run in **Window → Activity…** to see what went wrong. The
+Select the failed run in **Window → Activity…** to see what went wrong. From
+the command line, the error is printed when the import stops. The
 details name the source file, the position of the message in it, and the
 message's hash, so you can find the exact email. The same details are saved in
 the archive's `status/ingest-*.json` files.
@@ -24,8 +25,9 @@ archived are not stored twice.
 
 ## Antivirus warnings
 
-If the scanner or its definitions are missing, the import screen warns you.
-Importing still continues, and each message is recorded as not scanned. A
+If the scanner or its definitions are missing, the import screen warns you
+(the command line prints *ClamAV startup failed*). Importing still continues,
+and a scanner error is recorded for each message. A
 message the scanner flags is kept in `INFECTED1.mbox`, never deleted. Use
 **Check for Anti-Virus Updates** to refresh the definitions. Messages already
 imported are not rescanned automatically.
@@ -38,7 +40,7 @@ imported are not rescanned automatically.
 - **Timeouts or "too many connections":** the download waits and retries on its
   own. Lower **Preferences → Maximum IMAP connections per account** if another
   mail program needs connections.
-- **Laptop slept:** reconnect and click **Resume** in Activity. Nothing already
+- **Laptop slept:** reconnect and click **Continue** in Activity. Nothing already
   saved is downloaded again.
 
 ## Settings errors

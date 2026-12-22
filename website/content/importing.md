@@ -159,7 +159,7 @@ Access. See the
 IMAP download currently runs from the command line:
 
 ```sh
-ect-import --archive collection.mailarchive --imap
+ect import --archive collection.mailarchive --imap
 ```
 
 The first run asks for the server, user name, and password or app password. The
