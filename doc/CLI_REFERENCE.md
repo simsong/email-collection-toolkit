@@ -41,7 +41,8 @@ ect create collection.mailarchive --owner sam@example.org
 
 Repeat `--owner` for additional owner email addresses or include rules. These
 rules distinguish Sent mail from received mail. The destination must not exist
-yet; existing archives and directories are never overwritten. Creation does not
+or must be an empty directory; existing archives and nonempty directories are
+never overwritten. Creation does not
 download or import mail.
 
 Owner include rules are required before the first import. If `--owner` was
@@ -66,12 +67,13 @@ Back up the whole archive, including databases and configuration.
 Antivirus scanning is on by default. Positive detections are retained in the
 archive's INFECTED MBOX files and excluded from search. If ClamAV or its
 definitions are unavailable, the import continues, retains every message and
-records a scanner error for each. `--no-scan` instead records the messages as
-explicitly not scanned.
+records a scanner error for each. PST/OST helpers scan while extracting, so
+those sources fail without ClamAV unless `--no-scan` is given. `--no-scan`
+records the messages as explicitly not scanned.
 
 The command returns after messages are saved to MBOX, processed into the search
 index, and verified, so new mail is searchable immediately. `--defer-content`
-skips the processing step; finish it with `ect process`. Rerunning an import
+skips the processing step; finish it with `ect process --archive ARCHIVE`. Rerunning an import
 first finishes saved unfinished work, then skips sources whose size and
 modification time are unchanged. Ctrl-C keeps completed work and exits 130.
 

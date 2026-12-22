@@ -65,8 +65,8 @@ The examples on this page use macOS and Linux shell syntax.
 ect create ~/Archives/sam.mailarchive --owner sam@example.org
 ```
 
-- The archive is a new folder. `ect create` refuses a folder that already
-  exists, so it can never overwrite anything.
+- The archive is a new or empty folder. `ect create` refuses a folder that
+  already has anything in it, so it can never overwrite anything.
 - Keep the archive outside the mail you are importing. Neither folder may
   contain the other. The mail you import is only read, never changed, so it
   can be on a read-only disk.
@@ -107,7 +107,7 @@ returns:
 
 When `ect import` finishes, the new mail is searchable. There is no separate
 indexing step to run. (The `--defer-content` option skips step 2; finish that
-later with `ect process`.)
+later with `ect process --archive ~/Archives/sam.mailarchive`.)
 
 ### Antivirus
 
@@ -117,7 +117,9 @@ definitions are missing, the import still runs: it prints
 *ClamAV startup failed*, keeps every message, and records a scanner error for
 each one. To import without scanning on purpose, add `--no-scan`; the
 messages are then recorded as explicitly not scanned rather than as scanner
-errors. Messages are not rescanned later automatically.
+errors. Outlook `.pst` and `.ost` files are the exception: their helper scans
+while it reads, so those imports stop if ClamAV is missing. Install ClamAV or
+add `--no-scan`. Messages are not rescanned later automatically.
 
 ### Stopping and resuming
 
@@ -278,9 +280,10 @@ zero, for example after `--defer-content` or an interrupted import, run
 wrong, `ect rebuild --archive ARCHIVE` rebuilds it and the catalog from the
 saved mail. See [Rebuilding derived data](@/archive-care.md#rebuilding-derived-data).
 
-**An import failed.** The error is printed, and each run is recorded in the
-archive's `status/ingest-*.json` file with the source file and the message's
-position in it. Fix the cause and run the same command again. That is always
+**An import failed.** The error is printed when the command stops. Runs that
+got as far as reading sources also leave a summary, including the failure, in
+the archive's `status/ingest-*.json` files. Fix the cause and run the same
+command again. That is always
 safe: nothing already saved is stored twice. See
 [Troubleshooting](@/troubleshooting.md).
 
@@ -303,8 +306,8 @@ Downloads are read-only and never mark mail as read.
 | `ect imap --archive ARCHIVE --source ID --set-password` | Replace a password after testing it |
 
 Never put a password in a command, an environment variable, or a file. If the
-connection drops, the command exits with status 75; run it again when you are
-back online.
+connection drops, the download retries on its own. If it cannot reconnect, the
+command exits with status 75; run it again when you are back online.
 
 ## Other commands
 
