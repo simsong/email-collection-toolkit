@@ -217,13 +217,25 @@ ect create demo.mailarchive --owner sam@example.org
 ect import --archive demo.mailarchive --no-scan mail
 ```
 
-The import ends with this summary. Sam's own message is counted as sent:
+The import ends with this summary. Sam's own message is counted as sent, and
+Sam's own address is left out of the top senders and recipients:
 
 ```text
   year    sent    received    people
 ------  ------  ----------  --------
   2023       0           1         2
   2024       1           1         2
+
+top senders
+sender               messages  first       last
+-----------------  ----------  ----------  ----------
+alice@example.org           1  2024-03-05  2024-03-05
+bob@example.net             1  2023-11-15  2023-11-15
+
+top recipients
+recipient            messages  first       last
+-----------------  ----------  ----------  ----------
+alice@example.org           1  2024-03-04  2024-03-04
 ```
 
 Now search. Messages are numbered in the order they were imported.
