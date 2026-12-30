@@ -67,15 +67,12 @@ then run:
 
 ```sh
 uv tool install 'git+https://github.com/simsong/email-collection-toolkit.git'
-ect-create collection.mailarchive --owner sam@example.org
-ect-import --archive collection.mailarchive /path/to/exported-mail
-ect-search --archive collection.mailarchive budget
+ect create collection.mailarchive --owner sam@example.org
+ect import --archive collection.mailarchive /path/to/exported-mail
+ect search --archive collection.mailarchive budget
 ect verify collection.mailarchive
 ```
 
-The command line scans for viruses with ClamAV, which you install separately
-(for example `brew install clamav` on macOS) before running
-`ect update-definitions` once to download virus definitions. To try the tools
-without it, add `--no-scan` to `ect-import`; messages are then recorded as not
-scanned. See
-[Command line](@/command-line.md) for more.
+Virus scanning from the command line needs ClamAV, installed separately. The
+[command-line walkthrough](@/command-line.md) explains that and each step
+above, with a worked example on made-up mail.

@@ -156,16 +156,18 @@ Access. See the
 
 ## IMAP accounts
 
-IMAP download currently runs from the command line:
+Add an IMAP account from the command line. The application cannot add one
+yet:
 
 ```sh
-ect-import --archive collection.mailarchive --imap
+ect import --archive collection.mailarchive --imap
 ```
 
 The first run asks for the server, user name, and password or app password. The
 password is stored in macOS Keychain or Windows Credential Manager, never in the
-archive. Run the command again to fetch new mail; messages already saved are
-not downloaded again. Downloads never change messages or mark them read. Gmail
+archive. After that, the account appears in the **Sources** tab, and either
+**Rescan Imports…** in the application or the same command fetches new mail.
+Messages already saved are not downloaded again. Downloads never change messages or mark them read. Gmail
 downloads All Mail with its labels; other servers skip folders whose names
 contain `spam`. See [Command line](@/command-line.md#imap-accounts) for more
 options.

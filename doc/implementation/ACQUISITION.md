@@ -123,10 +123,11 @@ embedded libclamav scanning in a run-owned worker process,
 metadata, versioned `integrity/*.mbox.integrity` tags,
 per-run observation review, and year/correspondent reports.  The top-level
 `MAIL_ARCHIVE_DIR` selects the archive for every command by default; the
-`--archive` option overrides it. `ingest` takes one
-or more source roots as positional arguments and `--owner-names-file` selects
-a legacy include-rule list; otherwise archive `config.yaml` supplies owner rules. Ingest requires `--clamav` or explicit `--no-scan`.
-With `--clamav`, it starts
+`--archive` option overrides it. `import` takes one
+or more source roots as positional arguments and `--owner-names-file` reads an
+include-rule list and saves it to archive `config.yaml`; otherwise `config.yaml`
+supplies owner rules. Scanning is the default (`--clamav`); `--no-scan` records
+messages as explicitly unscanned. When scanning, it starts
 a temporary scanner worker that loads libclamav and the selected definitions,
 and stops it when the run ends; it never enables persistent or on-access scanning. Workers enqueue typed phase/path/offset updates; the main
 thread drains them and redraws the stderr scoreboard every 250 milliseconds.

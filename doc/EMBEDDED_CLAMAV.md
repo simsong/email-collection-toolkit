@@ -101,8 +101,7 @@ modified. A newer bundled daily database takes precedence over an older update.
 
 Development overrides are MAILARCHIVER_CLAMAV_LIBRARY,
 MAILARCHIVER_CLAMAV_DATABASE, MAILARCHIVER_CLAMAV_CERTIFICATES,
-MAILARCHIVER_FRESHCLAM and MAILARCHIVER_CLAMAV_UPDATES. Legacy CLAMD settings are
-not used. A frozen application resolves resources within its wrapper.
+MAILARCHIVER_FRESHCLAM and MAILARCHIVER_CLAMAV_UPDATES. A frozen application resolves resources within its wrapper.
 
 ## About and releases
 

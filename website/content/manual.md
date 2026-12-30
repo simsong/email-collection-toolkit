@@ -10,7 +10,7 @@ New here? Start with the quick start.
 - [Importing](@/importing.md) — supported sources, owner addresses, progress, and IMAP.
 - [Searching](@/searching.md) — search syntax, reading messages, folders, and names.
 - [Archive care](@/archive-care.md) — what is in an archive, backups, verification, dates, and settings.
-- [Command line](@/command-line.md) — install and use the `ect` tools.
+- [Command line](@/command-line.md) — install the `ect` tools, import mail, and search it, step by step.
 - [Troubleshooting](@/troubleshooting.md) — failed imports, warnings, and reporting problems.
 
 [Archive Gmail](@/gmail-authorization.md) covers Google Takeout and IMAP.

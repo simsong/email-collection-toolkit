@@ -2,7 +2,7 @@
 
 # Native application updates
 
-Issue #91 adds Sparkle to the frozen macOS application. The configured first
+Sparkle is built into the frozen macOS application (issue #91). The configured first
 target is Apple Silicon on macOS 15 or later. Older macOS and Intel builds need
 their own artifact validation; an Info.plist minimum alone does not prove support.
 The supported Python/pywebview desktop uses Sparkle on macOS and WinSparkle
@@ -187,11 +187,11 @@ HTTPS preview check against the existing public feed and inspects Sparkle's
 standard update window. It does not download or install an update.
 
 The Windows package CI tests signed installation, Close/Quit, upgrade and
-uninstall. This does not prove a complete WinSparkle-driven update; the published
-feed does not yet contain a Python Windows release.
+uninstall. This does not prove a complete WinSparkle-driven update between two
+published Windows releases.
 
-Issue #91 remains subject to a signed/notarized older-to-newer application test
-using a controlled HTTPS feed. Cover release/preview eligibility, manual/launch
+The complete update acceptance test is a signed/notarized older-to-newer
+application test using a controlled HTTPS feed. Cover release/preview eligibility, manual/launch
 checks, tampered feed/notes/archive, unsupported macOS, interrupted downloads,
 busy-archive deferral, relaunch, and unchanged archive/settings/credentials/
 definition bytes. The unsigned controller probe and source tests do not prove

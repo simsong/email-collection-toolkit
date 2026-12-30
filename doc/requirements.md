@@ -80,7 +80,7 @@ Dragging diagnostics on macOS and Windows require `TEST_DRAGGING=1` and run only
 for bug-report reproduction. Normal CI and releases leave it unset and report
 omitted gesture coverage as skipped; deterministic export/fixity checks remain required.
 
-[The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line guide](CLI_REFERENCE.md)
+[The user manual](https://simsong.github.io/email-collection-toolkit/manual/) explains workflows; [the command-line reference](CLI_REFERENCE.md)
 owns installed command syntax. [Developing](DEVELOPING.md) covers
 builds, tests and release recipes. Unimplemented work belongs to [plans](plans/README.md);
 dated investigations belong to [history](history/README.md).

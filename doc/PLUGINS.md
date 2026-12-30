@@ -19,7 +19,7 @@ Within `ect processor`, `plugins` prints manifests; `status` and `run` print typ
 with persistent invocation counts and timings. A failed run exits 1.
 Ctrl-C stops CLI processing, retains unfinished jobs, prints statistics and exits 130.
 Use `ect processor ... run --retry` to retry failed jobs while retaining successful checkpoints.
-Code or manifest edits never trigger rebuilding. Use the harness `rebuild` command (`reprocess` is accepted too) explicitly to
+Code or manifest edits never trigger rebuilding. Use the harness `rebuild` command explicitly to
 supersede unfinished jobs and queue originals in a fresh generation, even when
 the registry is unchanged. Manual identity/tag data and invocation history remain.
 Ordinary resume reuses completed invocations and accepts legacy registry hashes.
